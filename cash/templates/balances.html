@@ -43,6 +43,14 @@
     <span id="signouts-summary" class="count-pill"></span>
   </header>
   <ol id="signout-list" class="signout-list"></ol>
+  <details id="closed-signouts" class="closed-signouts" hidden>
+    <summary>
+      <span data-i18n="Closed signouts">Closed signouts</span>
+      <span id="closed-signouts-count" class="count-pill"></span>
+      {{ icon('chevron-down') }}
+    </summary>
+    <ol id="closed-signout-list" class="signout-list"></ol>
+  </details>
 </section>
 
 <script src="/static/js/balances.js?v={{ asset_version }}"></script>

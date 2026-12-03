@@ -106,6 +106,8 @@
     "Signouts": "Entregas",
     "All signouts": "Todas las entregas",
     "No signouts yet.": "Aún no hay entregas.",
+    "No open signouts": "No hay entregas abiertas",
+    "Closed signouts": "Entregas cerradas",
     "Purpose": "Propósito",
     "Status": "Estado",
     "Draft": "Borrador",

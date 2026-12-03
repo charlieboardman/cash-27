@@ -1039,7 +1039,16 @@ main.balances-main { max-width: 1200px; }
 .signout-basis { grid-column: 1 / -1; font-size: var(--text-xs); color: var(--accent-ink); }
 .signout-reasons { margin: 0; padding: 0 1rem .6rem 1rem;
   color: var(--warning); font-size: var(--text-xs); }
-.signout-list > li.closed .signout-link { opacity: .62; }
+.signout-list > li.closed .signout-link { grid-template-columns: auto 1fr auto; opacity: .62; }
+.closed-signouts > summary { display: flex; align-items: center; gap: .6rem;
+  min-height: var(--tap); padding: .65rem 1rem; border-top: 1px solid var(--line);
+  color: var(--ink-2); font-size: var(--text-s); font-weight: 600; cursor: pointer;
+  list-style: none; }
+.closed-signouts > summary::-webkit-details-marker { display: none; }
+.closed-signouts > summary:hover { background: var(--accent-softer); }
+.closed-signouts > summary .icon { margin-left: auto; color: var(--muted);
+  transition: transform .15s; }
+.closed-signouts[open] > summary .icon { transform: rotate(180deg); }
 @media (max-width: 1000px) {
   .signout-link { grid-template-columns: auto 1fr auto; grid-template-rows: auto auto;
     row-gap: .25rem; }

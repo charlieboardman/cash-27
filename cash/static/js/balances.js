@@ -5,6 +5,9 @@ const els = {
   safeTotals: document.getElementById("safe-totals"),
   signoutList: document.getElementById("signout-list"),
   signoutsSummary: document.getElementById("signouts-summary"),
+  closedSignouts: document.getElementById("closed-signouts"),
+  closedSignoutList: document.getElementById("closed-signout-list"),
+  closedSignoutsCount: document.getElementById("closed-signouts-count"),
   count: document.getElementById("count"),
   delta: document.getElementById("delta"),
   correction: document.getElementById("correction"),
@@ -34,8 +37,10 @@ function figures(balance, { compact = false } = {}) {
 }
 function render(data) {
   els.safeFigures.innerHTML = figures(data.safe);
+  // Open signouts age downward so the most stale stay on top; closed ones
+  // rest collapsed below, newest first.
   const open = data.signouts.filter(s => s.open);
-  const closed = data.signouts.filter(s => !s.open);
+  const closed = data.signouts.filter(s => !s.open).reverse();
   const row = s => `<li class="${s.open ? "open" : "closed"}">
     <a class="signout-link" href="/${esc(s.voucher_id)}">
       <span class="signout-id">${esc(s.voucher_id)}</span>
@@ -47,17 +52,20 @@ function render(data) {
         ${Number(s.balance.mxn) ? `<span class="signout-basis">USD value
           <b>${money(s.balance.basis_usd)}</b></span>` : ""}
       </span>
-      ${s.open
-        ? `<span class="status-pill warning">Open</span>`
-        : `<span class="status-pill success">Closed</span>`}
+      ${s.open ? `<span class="status-pill warning">Open</span>` : ""}
     </a>
     ${s.open && s.reasons.length
       ? `<p class="signout-reasons">${s.reasons.map(reason => esc(cashLabels.reason(reason))).join(" · ")}</p>` : ""}
   </li>`;
-  els.signoutList.innerHTML =
-    (open.length || closed.length)
-      ? open.map(row).join("") + closed.map(row).join("")
-      : `<li class="empty-state compact"><strong>No signouts yet</strong></li>`;
+  const emptyLabel = closed.length ? "No open signouts" : "No signouts yet.";
+  els.signoutList.innerHTML = open.length
+    ? open.map(row).join("")
+    : `<li class="empty-state compact"><strong data-i18n="${emptyLabel}">${esc(cashI18n.t(emptyLabel))}</strong></li>`;
+  // Only the inner list is rebuilt, so an expanded section stays expanded
+  // across reloads of the data.
+  els.closedSignoutList.innerHTML = closed.map(row).join("");
+  els.closedSignoutsCount.textContent = closed.length;
+  els.closedSignouts.hidden = !closed.length;
   els.signoutsSummary.textContent =
     `${data.totals.open_count} open · ${data.signouts.length} total`;
 

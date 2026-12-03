@@ -89,6 +89,26 @@ def signed_signout(page, post, **kwargs):
     return voucher
 
 
+def closed_signout(page, post, **kwargs):
+    """A signed signout whose cash all came back and whose signed return
+    addendum is filed, so nothing is outstanding."""
+    vid = signed_signout(page, post, **kwargs)["voucher_id"]
+    post(f"/{vid}/api/rows", kind="cash_return", usd="50", mxn="100")
+    approved = post(f"/{vid}/api/report/approve", date="2026-09-03", confirmed=True,
+                    return_usd="50", return_mxn="100")
+    [addendum] = [row["addendum_id"] for row in approved["paperwork"]["addenda"]]
+    writer = PdfWriter()
+    writer.add_blank_page(612, 792)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    captured = page.request.post("/api/documents/capture-merge", multipart={
+        "files": {"name": "return.pdf", "mimeType": "application/pdf",
+                  "buffer": buffer.getvalue()}}).json()["data"]
+    post(f"/api/review/addendum/{addendum}/complete", expected_version=1,
+         document_id=captured["document_id"])
+    return vid
+
+
 def recipient(page, vid):
     """Sign in as the signout's recipient with the shared password."""
     page.context.clear_cookies()
@@ -1542,6 +1562,42 @@ def test_balances_show_signout_peso_basis_and_combined_value(web):
         box = row.locator('.signout-basis').bounding_box()
         assert box['x'] >= 0 and box['x'] + box['width'] <= 1440
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
+@pytest.mark.parametrize('language,closed_label,empty_label', [
+    ('en', 'Closed signouts', 'No open signouts'),
+    ('es', 'Entregas cerradas', 'No hay entregas abiertas')])
+def test_balances_keep_closed_signouts_collapsed_and_newest_first(
+        web, language, closed_label, empty_label):
+    page, post, _ = web
+    page.context.add_init_script(f"localStorage.setItem('cash-language', '{language}')")
+    older = closed_signout(page, post)
+    newer = closed_signout(page, post)
+    page.goto('/balances')
+    panel = page.locator('#closed-signouts')
+    expect(page.locator('#signout-list')).to_contain_text(empty_label)
+    expect(page.locator('#signout-list .signout-id')).to_have_text([])
+    expect(panel.locator('summary')).to_contain_text(closed_label)
+    assert page.evaluate('[...cashI18n.missing]') == []
+    expect(page.locator('#closed-signouts-count')).to_have_text('2')
+    # Closed signouts wait behind the caret until asked for.
+    expect(panel).to_have_js_property('open', False)
+    expect(panel.locator('.signout-link').first).to_be_hidden()
+    panel.locator('summary').click()
+    expect(panel).to_have_js_property('open', True)
+    expect(panel.locator('.signout-id')).to_have_text([newer, older])
+    expect(panel.locator('.status-pill')).to_have_count(0)
+    # An open signout joins the main list, oldest on top, without opening the
+    # closed section again.
+    open_id = post('/api/vouchers/prepare', type='signout', date='2026-09-02',
+                   recipient='Open holder', purpose='Supplies', usd='50',
+                   mxn='100')['voucher_id']
+    page.reload()
+    open_row = page.locator(f'#signout-list .signout-link[href="/{open_id}"]')
+    expect(open_row).to_be_visible()
+    expect(open_row.locator('.status-pill')).to_have_text('Open')
+    expect(panel).to_have_js_property('open', False)
+    expect(page.locator('#closed-signouts-count')).to_have_text('2')
 
 
 @pytest.mark.parametrize('remember', [True, False])
