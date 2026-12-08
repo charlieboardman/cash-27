@@ -655,6 +655,12 @@ def resolve_cash_difference(conn, *, voucher_id, method, actual_mxn=None,
 def submit(conn, *, voucher_id, admin, calculated=False) -> dict:
     draft, version = load(conn, voucher_id)
     _editable(conn, voucher_id, draft, admin=admin)
+    # An unused purchase log has no expense to validate or post for review.
+    empty_logs = [row for row in draft["rows"]
+                  if row.get("purchases") == [] and not (row["usd"] or row["mxn"])
+                  and not row["posted"] and row["status"] != "approved"]
+    for row in empty_logs:
+        draft["rows"].remove(row)
     pending = [(number, row) for number, row in enumerate(draft["rows"], 1)
                if row["status"] != "approved"]
     if not pending and not calculated:
@@ -666,6 +672,9 @@ def submit(conn, *, voucher_id, admin, calculated=False) -> dict:
         if not (left["balanced"] or left["implied_exchange"]):
             raise ValidationFailure("totals_do_not_add_up",
                                     "The totals do not add up. Enter the missing cash and explain it.")
+    for row in empty_logs:
+        if row["document_id"]:
+            _release_document(conn, voucher_id, row["document_id"])
     draft["status"] = "submitted"
     draft["review"] = {"summary": ""}
     for _, row in pending:

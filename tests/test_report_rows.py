@@ -382,3 +382,15 @@ def test_settlement_reprint_keeps_preparer_when_another_admin_approves(desk):
     data(post(f'/api/settings/admins/{current}', name='Changed Name'))
     data(post(f'/{vid}/api/report/approve-calculated', date='2026-09-04'))
     assert tokens(client, f'/voucher/{vid}/addendum/{paper}/print')['APPROVER'] == 'Test Admin'
+
+
+@pytest.mark.parametrize("action", ["submit", "submit-calculated"])
+def test_submit_with_an_unused_purchase_log(desk, action):
+    conn, _, post = desk
+    vid = voucher(desk, usd="20")
+    receipt(desk, vid, mxn=0, usd_paid=2000, mxn_paid=0)
+    data(post(f"/{vid}/api/purchase-log"))
+    data(post(f"/{vid}/api/report/{action}"))
+    draft, _ = expense_drafts.load(conn, vid)
+    assert draft["status"] == "submitted"
+    assert report_rows.purchase_log(draft) is None
