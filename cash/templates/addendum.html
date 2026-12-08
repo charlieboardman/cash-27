@@ -3,26 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <title>{% if direct_parent %}Addendum / Anexo{% else %}Addendum{% endif %} $ADDENDUM_ID</title>
+  {% include "_voucher_print_style.html" %}
   <style>
-    @page { size: letter; margin: 0.6in; }
-    body{font-family:Arial,sans-serif;padding:10px;line-height:1.4;margin:0;font-size:16px;}
-    .voucher-header{font-weight:bold;font-size:20px;margin-bottom:2px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;}
-    .date-section{white-space:nowrap;font-weight:normal;font-size:16px;}
-    .date-line{display:inline-block;border-bottom:1px solid #000;width:120px;margin-left:12px;}
-    .amount-line{font-weight:bold;margin:15px 0 10px 0;font-size:18px;}
-    .sub-amount-line{font-weight:normal;margin:15px 0 10px 0;font-size:16px;}
-    .section{margin-bottom:12px;}
-    .line{border-bottom:1px solid #000;height:50px;margin-top:5px;}
-    .line.filled{height:auto;min-height:50px;box-sizing:border-box;padding:8px 0;font-size:22px;line-height:1.25;white-space:pre-wrap;overflow-wrap:anywhere;}
-    .currency-row{display:table;width:100%;margin-bottom:15px;border-collapse:collapse;}
-    .currency-box{display:table-cell;border:1px solid #000;height:40px;vertical-align:middle;text-align:left;padding-left:10px;font-weight:bold;font-size:16px;}
-    .usd-box{width:35%;} .mxn-box{width:65%;}
-    .inline-row{display:flex;align-items:flex-end;gap:8px;margin-bottom:12px;}
-    .inline-row .line{flex:1;height:0;border-bottom:1px solid #000;margin-top:6px;}
-    .filled{font-weight:normal;}
+    .long-fields .notes { min-height: 80px; }
+    .long-fields .line.filled { font-size: 20px; }
   </style>
 </head>
-<body>
+{% set long_fields = tokens.APPROVER|length > 30 or tokens.RECIPIENT|length > 30 or tokens.REASON|length > 60 or tokens.ROUNDING|length > 60 %}
+<body{% if long_fields %} class="long-fields"{% endif %}>
   <script id="tokens" type="application/json">{{ tokens | tojson }}</script>
 <div id="paper">
   <div class="voucher-header">
@@ -36,31 +24,36 @@
     <div class="currency-box mxn-box">MXN $MXN</div>
   </div>
 
-  <div class="section">{% if direct_parent %}Vendor name / Nombre del proveedor{% else %}Recipient name{% endif %}:<div class="line filled">$RECIPIENT</div></div>
-
   {% if addendum_form == "return" %}
   {% if rounding %}<div class="section">Rounding:<div class="line filled">$ROUNDING</div></div>{% endif %}
   {% else %}
   <div class="section">{% if direct_parent %}Reason / Motivo{% else %}Reason{% endif %}:<div class="line filled">$REASON</div></div>
   {% endif %}
 
-  {% if addendum_form == "direct_refund" %}
-  <div class="section">Approver name and signature (cash received) / Nombre y firma de quien aprueba (efectivo recibido):<div class="line filled">$APPROVER</div></div>
-  {% elif direct_parent %}
-  <div class="section">Approver name and signature / Nombre y firma de quien aprueba:<div class="line filled">$APPROVER</div></div>
-  {% elif addendum_form == "return" %}
-  <div class="section">Approver name and signature (cash received):<div class="line filled">$APPROVER</div></div>
-  {% else %}
-  <div class="section">Approver name and signature:<div class="line filled">$APPROVER</div></div>
-  {% endif %}
-  {% if addendum_form == "direct_payment" %}
-  <div class="section">Vendor signature / Firma del proveedor:<div class="line"></div></div>
-  {% elif addendum_form in ("add_cash", "reimbursement") or rounding %}
-  <div class="section">Recipient signature:<div class="line"></div></div>
-  {% endif %}
+  <div class="section signature-section">
+    {% if direct_parent %}Approver name / Nombre de quien aprueba{% else %}Approver name{% endif %}:<div class="line filled signature-name">$APPROVER</div>
+    <strong>
+      {%- if addendum_form == "direct_refund" -%}
+        Approver signature (cash received) / Firma de quien aprueba (efectivo recibido):
+      {%- elif direct_parent -%}
+        Approver signature / Firma de quien aprueba:
+      {%- elif addendum_form == "return" -%}
+        Approver signature (cash received):
+      {%- else -%}
+        Approver signature:
+      {%- endif -%}
+    </strong><div class="line signature-line"></div>
+  </div>
+  <div class="section signature-section">
+    {% if direct_parent %}Vendor name / Nombre del proveedor{% else %}Recipient name{% endif %}:<div class="line filled signature-name">$RECIPIENT</div>
+    {% if addendum_form == "direct_payment" %}
+    <strong>Vendor signature / Firma del proveedor:</strong><div class="line signature-line"></div>
+    {% elif addendum_form in ("add_cash", "reimbursement") or rounding %}
+    <strong>Recipient signature:</strong><div class="line signature-line"></div>
+    {% endif %}
+  </div>
 
-  <div class="inline-row">{% if direct_parent %}Note / Nota{% else %}Note{% endif %}&nbsp;1:<div class="line"></div></div>
-  <div class="inline-row">{% if direct_parent %}Note / Nota{% else %}Note{% endif %}&nbsp;2:<div class="line"></div></div>
+  <div class="section">{% if direct_parent %}Notes / Notas{% else %}Notes{% endif %}:<div class="notes"></div></div>
 </div>
   {% include "_print_qr.html" %}
   <script src="/static/js/print.js?v={{ asset_version }}"></script>

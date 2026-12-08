@@ -3,30 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Cash Voucher $VOUCHER_ID</title>
-  <style>
-    @page { size: letter; margin: 0.6in; }
-    body{font-family:Arial,sans-serif;padding:10px;line-height:1.4;margin:0;font-size:16px;}
-    .voucher-header{font-weight:bold;font-size:20px;margin-bottom:2px;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;}
-    .date-section{white-space:nowrap;font-weight:normal;font-size:16px;}
-    .date-line{display:inline-block;border-bottom:1px solid #000;width:120px;margin-left:12px;}
-    .amount-line{font-weight:bold;margin:15px 0 10px 0;font-size:18px;}
-    .section{margin-bottom:12px;}
-    .line{border-bottom:1px solid #000;height:50px;margin-top:5px;}
-    .line.filled{height:auto;min-height:50px;box-sizing:border-box;padding:8px 0;font-size:22px;line-height:1.25;white-space:pre-wrap;overflow-wrap:anywhere;}
-    .currency-row{display:table;width:100%;margin-bottom:15px;border-collapse:collapse;}
-    .currency-box{display:table-cell;border:1px solid #000;height:40px;vertical-align:middle;text-align:left;padding-left:10px;font-weight:bold;font-size:16px;}
-    .usd-box,.mxn-box{width:50%;}
-    .notes{border:1px solid #000;min-height:140px;margin-top:5px;padding:8px;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;}
-    .filled{font-weight:normal;}
-    .line.filled.signature-name{border-bottom:0;min-height:0;padding:0;margin-bottom:12px;}
-    .signature-section{margin-bottom:24px;}
-    .vendor-header{margin-bottom:12px;}
-    .long-fields .line.filled.signature-name{margin-bottom:0;}
-    .long-fields .signature-section{margin-bottom:12px;}
-    .long-fields .vendor-header{margin-bottom:2px;}
-    .long-fields .line.signature-line{height:26px;}
-    .long-fields .notes{min-height:128px;}
-  </style>
+  {% include "_voucher_print_style.html" %}
 </head>
 {% set long_fields = tokens.APPROVER|length > 30 or tokens.SIGNOUT_RECIPIENT|length > 30 or tokens.VENDOR|length > 30 or tokens.PURPOSE|length > 60 or tokens.NOTES|length > 150 %}
 <body{% if long_fields %} class="long-fields"{% endif %}>
