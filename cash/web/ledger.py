@@ -39,6 +39,18 @@ def _is_incomplete(transaction, voucher_statuses, addendum_statuses,
     )
 
 
+def _missing_direct_receipt_ids():
+    """Coded payments that still need a receipt after their paperwork was filed."""
+    return {row[0] for row in g.db.execute(
+        "SELECT t.txn_id FROM transactions t JOIN vouchers v USING (voucher_id)"
+        " LEFT JOIN addenda a ON a.addendum_id=t.addendum_id"
+        " WHERE v.type='direct_expense' AND v.status='complete'"
+        " AND t.txn_type='expense' AND t.posting_state='active'"
+        " AND (t.addendum_id IS NULL OR a.status='complete')"
+        " AND NOT EXISTS (SELECT 1 FROM transaction_documents td"
+        " WHERE td.txn_id=t.txn_id AND td.role='support')")}
+
+
 def _pending_count_ids():
     """Every adjustment of a safe count still waiting for its signed sheet."""
     return {row[0] for count in repo.pending_counts(g.db) for row in g.db.execute(
@@ -106,6 +118,7 @@ def ledger():
     pending_receipt_ids = {row["txn_id"] for row in
                             repo.pending_exchanges(g.db) + repo.pending_withdrawals(g.db)}
     pending_receipt_ids |= _pending_count_ids()
+    missing_direct_receipts = _missing_direct_receipt_ids()
     rows = []
     for t in g.db.execute(
             "SELECT * FROM transactions ORDER BY date, same_day_seq,"
@@ -137,7 +150,8 @@ def ledger():
             searchable = f"{searchable} {t['txn_type'].replace('_', ' ')}".casefold()
             if any(term not in searchable for term in search_terms):
                 continue
-        incomplete = _is_incomplete(
+        missing_receipt = t["txn_id"] in missing_direct_receipts
+        incomplete = missing_receipt or _is_incomplete(
             t, voucher_statuses, addendum_statuses, signout_states,
             pending_receipt_ids)
         if view == "attention" and not incomplete:
@@ -150,7 +164,7 @@ def ledger():
             calculated = None
         rows.append(_transaction_view(
             t, calc_usd=str(calculated) if calculated is not None else None,
-            incomplete=incomplete))
+            incomplete=incomplete, missing_receipt=missing_receipt))
 
     total = len(rows)
     pages = max(1, (total + per_page - 1) // per_page)
@@ -244,7 +258,9 @@ def transaction_detail(txn_id):
         if addendum:
             addendum_statuses[transaction["addendum_id"]] = addendum["status"]
     signout_states = signouts.summaries(g.db)
-    transaction_data = _transaction_view(transaction, incomplete=_is_incomplete(
+    missing_receipt = txn_id in _missing_direct_receipt_ids()
+    transaction_data = _transaction_view(transaction, missing_receipt=missing_receipt,
+                                         incomplete=missing_receipt or _is_incomplete(
         transaction, voucher_statuses, addendum_statuses,
         signout_states, {row["txn_id"] for row in
                         repo.pending_exchanges(g.db) + repo.pending_withdrawals(g.db)}

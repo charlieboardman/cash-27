@@ -52,6 +52,7 @@ function historyChanges(edit, type) {
 
 function transactionStatus(transaction) {
   if (transaction.posting_state !== "active") return cashLabels.status(transaction.posting_state);
+  if (transaction.missing_receipt) return cashI18n.t("Missing receipt");
   return transaction.incomplete ? "Incomplete" : "";
 }
 
@@ -181,7 +182,7 @@ async function openTransaction(txnId) {
     const data = await api(`/api/ledger/${txnId}`);
     const t = data.transaction;
     // A completed direct expense can take a receipt that arrived later.
-    data.inbox = t.posting_state === "active" && !t.incomplete && t.txn_type === "expense" &&
+    data.inbox = t.posting_state === "active" && (!t.incomplete || t.missing_receipt) && t.txn_type === "expense" &&
       t.from_account === "SAFE" && t.voucher_id
       ? (await api("/api/documents/inbox")).documents.filter(doc => !cashDocumentPending(doc))
       : null;
@@ -301,7 +302,7 @@ function renderDrawer(data) {
   const signoutWorkspace = transaction.voucher_type === "signout" &&
     ["signout", "addendum"].includes(transaction.txn_type)
     ? `<a class="btn ghost" href="/${esc(transaction.voucher_id)}">Open expense report</a>` : "";
-  const transactionWorkspace = transaction.incomplete
+  const transactionWorkspace = transaction.incomplete && !transaction.missing_receipt
     ? `<a class="btn primary" href="/transactions/${transaction.txn_id}">Finish this transaction</a>` : "";
   const addendumPrint = transaction.voucher_id && transaction.addendum_id
     ? `<a class="btn ghost" href="/voucher/${esc(transaction.voucher_id)}/addendum/${esc(transaction.addendum_id)}/print" target="_blank" rel="noopener">Print addendum</a>` : "";
@@ -458,6 +459,7 @@ function renderDrawer(data) {
     try {
       await cashCommand(`/api/ledger/${transaction.txn_id}/receipts`, {
         document_id: new FormData(event.target).get("document_id") });
+      await load(currentFilterQuery());
       await openTransaction(transaction.txn_id);
     } catch (error) { status.textContent = error.message; }
   });

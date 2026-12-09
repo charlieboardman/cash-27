@@ -388,7 +388,8 @@ def test_mixed_direct_receipt_keeps_both_faces_on_final_row(
         "/api/ledger").get_json()["data"]["transactions"]
     [payment] = [row for row in completed_rows if row["voucher_id"] == voucher_id]
     assert (payment["txn_id"], payment["posting_state"]) == (pending_row["txn_id"], "active")
-    assert payment["incomplete"] is False
+    assert payment["incomplete"] is True
+    assert payment["missing_receipt"] is True
 
 
 def test_direct_expense_is_one_payment_with_numbered_receipts(
@@ -1069,6 +1070,19 @@ def test_direct_voucher_attaches_before_coding_and_survives_split_completion(
     assert len(links) == (4 if as_receipt else 2)
     assert {row["txn_id"] for row in links} == set(completed.get_json()["data"]["txn_ids"])
 
+    txn_ids = completed.get_json()["data"]["txn_ids"]
+    attention_url = f"/api/ledger?voucher={vid}&view=attention"
+    attention = client.get(attention_url).get_json()["data"]["transactions"]
+    assert {row["txn_id"] for row in attention} == (set() if as_receipt else set(txn_ids))
+    for txn_id in txn_ids:
+        row = client.get(f"/api/ledger/{txn_id}").get_json()["data"]["transaction"]
+        assert row["incomplete"] == row["missing_receipt"] == (not as_receipt)
+    if not as_receipt:
+        document(conn, "late")
+        assert post(client, csrf, f"/api/ledger/{txn_ids[0]}/receipts", {
+            "submission_id": sid(), "document_id": "late"}).status_code == 200
+        assert client.get(attention_url).get_json()["data"]["transactions"] == []
+
 
 def test_direct_voucher_attachment_rejects_stale_missing_and_replacement(
         conn, client, csrf, pending_expense_review):
@@ -1180,7 +1194,7 @@ def completed_expense(conn, client, csrf):
     completed = post(
         client, csrf, f"/api/review/direct-expense/{voucher_id}/complete", {
             "submission_id": sid(), "expected_version": 1,
-            "voucher_document_id": "signed-voucher",
+            "voucher_document_id": "signed-voucher", "use_voucher_as_receipt": True,
             "rows": [{"expense_account": "EXP_SUPPLIES", "class_code": "GENERAL",
                       "usd": "20"}],
         })
