@@ -97,7 +97,7 @@ async function load(params = "", mode = "replace") {
         <td class="num">${cashMoney(transaction.usd)}</td>
         <td class="num">${cashMoney(transaction.mxn)}</td>
         <td class="num">${calculatedUsd}</td>
-        <td>${esc(transaction.voucher_id || "—")}${transaction.addendum_id ? `<small>${esc(transaction.addendum_id)}</small>` : ""}</td>
+        <td>${esc(transaction.addendum_id || transaction.voucher_id || "—")}</td>
         <td>${stateLabel ? `<span class="status-pill${stateClass}">${esc(stateLabel)}</span>` : ""}</td>`;
       row.addEventListener("click", () => openTransaction(transaction.txn_id));
       row.addEventListener("keydown", event => {
