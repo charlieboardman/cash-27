@@ -366,7 +366,7 @@ def test_voucher_as_receipt_keeps_family_name_on_addendum_and_report(
     assert {doc["reference"] for doc in group["documents"]} == {
         voucher_id, added["addendum_id"]}
     assert next(doc["role"] for doc in group["documents"]
-                if doc["reference"] == voucher_id) == "Voucher"
+                if doc["reference"] == voucher_id) == "Voucher and receipt"
 
 
 def test_payment_with_linked_refund_cannot_be_voided_first(client, conn, csrf):

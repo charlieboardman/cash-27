@@ -199,6 +199,8 @@ def test_direct_expense_receipts_are_named_by_receipt_number(desk):
                      (f'{vid}-R{seq}', vid, seq, did))
         conn.execute("INSERT INTO transaction_documents(txn_id,document_id,role) VALUES (?,?,'support')",
                      (payment, did))
+    html = client.get('/reports/bookkeeper?export_type=expenses&fy=2027').get_data(as_text=True)
+    assert '<small>Voucher and receipt</small>' in html
     with archive(client) as bundle:
         names = set(bundle.namelist())
         assert {'documents/FY27-0002.pdf', 'documents/FY27-0002-R1.pdf',

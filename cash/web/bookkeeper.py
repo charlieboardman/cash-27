@@ -71,6 +71,7 @@ def build_report(conn, root, fy_month, opts):
     canonical_names = document_names.canonical_filenames(conn)
     numbers = repo.receipt_numbers(conn)
     direct, family = defaultdict(list), defaultdict(list)
+    filed_roles = defaultdict(set)
     for row in conn.execute(
             "SELECT td.*, t.voucher_id, t.addendum_id, t.receipt_id, t.txn_type "
             "FROM transaction_documents td JOIN transactions t USING(txn_id) "
@@ -82,6 +83,7 @@ def build_report(conn, root, fy_month, opts):
                 else {'addendum': 'Addendum', 'statement': 'No-receipt statement', 'purchase_log': 'Purchase log',
                       'physical_count': 'Count sheet'}.get(
                     documents.get(row['document_id'], {}).get('doc_type'), 'Receipt'))
+        filed_roles[row['document_id']].add(role)
         item = (row['document_id'], ref, role)
         direct[row['txn_id']].append(item)
         direct_family = (opts['export_type'] == 'expenses' and
@@ -150,7 +152,6 @@ def build_report(conn, root, fy_month, opts):
                 continue
             path = _path(root, d['rel_path'])
             available = bool(path and path.is_file() and d['state'] != 'missing')
-            # Prefer the voucher role when an older upload has both roles.
             doc = files.get(did)
             if doc is None:
                 canonical = canonical_names.get(did)
@@ -162,6 +163,8 @@ def build_report(conn, root, fy_month, opts):
                     raise DocumentNameClash(
                         f"Documents {names[filename]} and {did} would both be named "
                         f"{slug}.pdf. Correct how they are filed before exporting.")
+                if {'Voucher', 'Receipt'} <= filed_roles[did]:
+                    role = 'Voucher and receipt'
                 doc = {'id': did, 'reference': reference, 'role': role, 'filename': filename,
                        'path': path, 'sha256': d['sha256'], 'available': available,
                        'page_count': d.get('page_count'),
