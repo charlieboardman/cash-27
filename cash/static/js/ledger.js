@@ -195,7 +195,7 @@ async function openTransaction(txnId) {
 // The fields each kind of transaction can change (history.EDITABLE_BY_TYPE).
 const EDIT_FIELDS = {
   expense: ["date", "to_account", "class_code", "usd", "mxn", "receipt_face", "vendor", "project", "description", "notes"],
-  signout: ["date", "usd", "mxn", "description", "notes"],
+  signout: ["recipient", "date", "usd", "mxn", "description", "notes"],
   addendum: ["date", "usd", "mxn", "description", "notes"],
   exchange: ["date", "from_account", "usd", "mxn", "notes"],
   bank_withdrawal: ["date", "usd", "notes"],
@@ -229,7 +229,8 @@ function editFields(transaction, data, classOptions, requiresClass) {
         input("receipt_face_mxn", "Receipt total (MXN)", transaction.receipt_face_mxn, money.inputmode) : "",
     assigned_rate: mxn || transaction.assigned_rate
       ? input("assigned_rate", "MXN per USD rate", transaction.assigned_rate, money.inputmode) : "",
-    recipient: input("recipient", "Recipient", transaction.recipient),
+    recipient: `<label><span data-i18n="Recipient">${esc(cashI18n.t("Recipient"))}</span>
+      <input name="recipient" value="${esc(transaction.recipient || "")}" maxlength="60" ${transaction.recipient ? "required" : ""}></label>`,
     vendor: input("vendor", "Vendor", transaction.vendor),
     project: input("project", "Project", transaction.project),
     description: `<label class="full"><span>${esc(cashI18n.t(type === "signout" ? "Purpose" : "Description"))}</span><input name="description" value="${esc(transaction.description)}" ${type === "signout" ? `maxlength="100" required ${transaction.purpose_locked ? "readonly" : ""}` : ""}></label>`,
@@ -450,7 +451,7 @@ function renderDrawer(data) {
       status.textContent = "Saved.";
       await load(currentFilterQuery());
       await openTransaction(transaction.txn_id);
-    } catch (error) { status.textContent = error.message; }
+    } catch (error) { status.textContent = cashI18n.error(error); }
   });
   document.getElementById("add-receipt-form")?.addEventListener("submit", async event => {
     event.preventDefault();

@@ -1867,7 +1867,7 @@ def test_ledger_filters_live_in_the_url_and_forms_fit_each_type(web):
     page.locator("#txns tbody tr").first.click()
     form = page.locator("#history-edit-form")
     expect(form.get_by_label("USD", exact=True)).to_have_value("50.00")
-    expect(form.locator('[name="recipient"]')).to_have_count(0)
+    expect(form.locator('[name="recipient"]')).to_have_value("Ana")
     expect(form.locator('[name="from_account"]')).to_have_count(0)
     expect(form.locator('[name="class_code"]')).to_have_count(0)
     page.get_by_role("button", name="Close", exact=True).click()

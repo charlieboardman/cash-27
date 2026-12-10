@@ -1845,3 +1845,25 @@ def test_signout_canonical_purpose_across_review_ledger_and_print(conn, client, 
     # A filed purpose included unchanged in the form doesn't block other edits.
     assert edit(detail()["version"], description="Correct tuition", notes="Checked").status_code == 200
     assert printed_tokens(client.get(f"/voucher/{vid}/print"))["PURPOSE"] == "Correct tuition"
+
+
+def test_signout_recipient_correction_moves_report_to_correct_index(conn, client, csrf):
+    opening(conn)
+    created = new_signout(conn, recipient="Ana Smit", purpose="Supplies", usd_cents=1000)
+    vid, txn = created["voucher_id"], created["txn_ids"][0]
+    url = f"/api/ledger/{txn}"
+    detail = client.get(url).get_json()["data"]["transaction"]
+    assert detail["recipient"] == "Ana Smit"
+    result = client.patch(url, json={
+        "submission_id": sid(), "expected_version": detail["version"],
+        "recipient": "Ana Smith"}, headers={"X-CSRF": csrf})
+    assert result.status_code == 200, result.get_json()
+    updated = client.get(url).get_json()["data"]
+    assert updated["transaction"]["recipient"] == "Ana Smith"
+    assert updated["edits"][0]["changes"] == [
+        {"field": "recipient", "before": "Ana Smit", "after": "Ana Smith"}]
+    assert vid in client.get("/signouts/ana-smith").get_data(as_text=True)
+    assert client.get("/signouts/ana-smit").status_code == 404
+    assert "/signouts/ana-smith" in client.get(f"/{vid}").get_data(as_text=True)
+    assert conn.execute("SELECT name FROM accounts WHERE account_id=?", (vid,)).fetchone()[0] == (
+        f"Signout {vid} (Ana Smith)")

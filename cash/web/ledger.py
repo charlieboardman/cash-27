@@ -108,7 +108,7 @@ def ledger():
     fy_month = current_app.config["FY_START_MONTH"]
 
     voucher_rows = {row["voucher_id"]: row for row in g.db.execute(
-        "SELECT voucher_id, status, purpose FROM vouchers")}
+        "SELECT voucher_id, status, purpose, recipient FROM vouchers")}
     voucher_statuses = {vid: row["status"] for vid, row in voucher_rows.items()}
     addendum_statuses = {
         row["addendum_id"]: row["status"]
@@ -124,7 +124,9 @@ def ledger():
             "SELECT * FROM transactions ORDER BY date, same_day_seq,"
             " txn_id"):
         if t["txn_type"] == "signout" and t["voucher_id"] in voucher_rows:
-            t = dict(t) | {"description": voucher_rows[t["voucher_id"]]["purpose"]}
+            voucher_row = voucher_rows[t["voucher_id"]]
+            t = dict(t) | {"description": voucher_row["purpose"],
+                           "recipient": voucher_row["recipient"]}
         if fy:
             try:
                 if fiscal_year_for(t["date"], fy_month) != int(fy):
@@ -198,10 +200,11 @@ def transaction_detail(txn_id):
         return err("not_found", "Transaction not found", 404)
     purpose_locked = False
     if transaction["txn_type"] == "signout" and transaction["voucher_id"]:
-        voucher = g.db.execute("SELECT purpose FROM vouchers WHERE voucher_id=?",
+        voucher = g.db.execute("SELECT purpose, recipient FROM vouchers WHERE voucher_id=?",
                                (transaction["voucher_id"],)).fetchone()
         if voucher:
-            transaction = dict(transaction) | {"description": voucher["purpose"]}
+            transaction = dict(transaction) | {"description": voucher["purpose"],
+                                               "recipient": voucher["recipient"]}
             purpose_locked = prep.voucher_paper_filed(g.db, transaction["voucher_id"])
     rows = [dict(row) for row in g.db.execute(
         "SELECT d.document_id, d.display_name, d.page_count,"

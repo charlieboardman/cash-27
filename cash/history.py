@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 
-from . import repo
+from . import paper, repo
 from .commands import ValidationFailure
 from .model import OPENING_EQUITY, SAFE, UNALLOCATED_EXPENSE, amount_sign_errors
 
@@ -28,7 +28,7 @@ EDITABLE_BY_TYPE = {
     "expense": _COMMON | {"to_account", "class_code", "usd_cents", "mxn_centavos",
                           "receipt_face_usd_cents", "receipt_face_mxn_centavos",
                           "vendor", "project"},
-    "signout": _COMMON | {"usd_cents", "mxn_centavos"},
+    "signout": _COMMON | {"usd_cents", "mxn_centavos", "recipient"},
     "addendum": _COMMON | {"usd_cents", "mxn_centavos"},
     "exchange": _COMMON | {"from_account", "usd_cents", "mxn_centavos"},
     "bank_withdrawal": _COMMON | {"usd_cents"},
@@ -64,10 +64,20 @@ def edit_transaction(conn, *, submission_id, txn_id, expected_version,
     voucher = None
     if current["txn_type"] == "signout" and current["voucher_id"]:
         voucher = conn.execute(
-            "SELECT purpose, version FROM vouchers WHERE voucher_id=?",
+            "SELECT recipient, purpose, version FROM vouchers WHERE voucher_id=?",
             (current["voucher_id"],)).fetchone()
         if voucher:
-            current = dict(current) | {"description": voucher["purpose"]}
+            current = dict(current) | {"description": voucher["purpose"],
+                                       "recipient": voucher["recipient"]}
+            if "recipient" in changes and changes["recipient"] != current["recipient"]:
+                value = changes["recipient"]
+                name = value.strip() if isinstance(value, str) else ""
+                if not name or len(name) > paper.NAME or not name.isprintable():
+                    raise ValidationFailure(
+                        "bad_name",
+                        f"Enter a recipient name of at most {paper.NAME} characters on one line.",
+                        {"recipient": "invalid name"})
+                changes = changes | {"recipient": name}
     unknown = set(changes) - set(EDITABLE_FIELDS)
     if unknown:
         raise ValidationFailure("unknown_fields",
@@ -144,6 +154,16 @@ def edit_transaction(conn, *, submission_id, txn_id, expected_version,
             sync_transaction=False)
         actual["description"] = saved["purpose"]
 
+    if voucher and "recipient" in actual:
+        name = actual["recipient"]
+        vid = current["voucher_id"]
+        conn.execute(
+            "UPDATE vouchers SET recipient=?, version=version+1,"
+            " updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE voucher_id=?",
+            (name, vid))
+        conn.execute("UPDATE accounts SET name=? WHERE account_id=? AND kind='signout'",
+                     (f"Signout {vid} ({name})", vid))
+
     before = _snapshot(current)
     assignments = ", ".join(f"{field}=?" for field in actual)
     conn.execute(
@@ -154,6 +174,7 @@ def edit_transaction(conn, *, submission_id, txn_id, expected_version,
                            (txn_id,)).fetchone()
     after = _snapshot(updated)
     if voucher:
+        after["recipient"] = actual.get("recipient", voucher["recipient"])
         after["description"] = actual.get("description", voucher["purpose"])
     conn.execute(
         "INSERT INTO transaction_edits (txn_id, submission_id, reason,"

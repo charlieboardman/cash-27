@@ -40,6 +40,7 @@
     "Receipt amount (MXN)": "Importe del recibo (MXN)",
     "Exchange rate": "Tipo de cambio",
     "Recipient": "Destinatario",
+    "Enter a recipient name of at most 60 characters on one line.": "Ingrese un nombre de destinatario de hasta 60 caracteres en una línea.",
     "Description": "Descripción",
     "Project": "Proyecto",
     "Notes": "Notas",

@@ -194,6 +194,9 @@ def test_ledger_deep_link_and_row_drawer_preserve_url_and_scroll(web):
 
     row = page.locator(f'#txns tbody tr[data-txn="{target}"]')
     row.scroll_into_view_if_needed()
+    # Scrolling to the 25th row triggers the next page. Measure from the
+    # settled list so the click and the assertion use the same layout.
+    expect(page.locator(f'#txns tbody tr[data-txn="{txn_ids[-1]}"]')).to_be_attached()
     scroll = page.evaluate("window.scrollY")
     assert scroll > 0
     row.click()
@@ -220,6 +223,9 @@ def test_signout_ledger_edits_the_printed_purpose(web, language):
     purpose = form.get_by_label('Propósito' if language == 'es' else 'Purpose', exact=True)
     expect(purpose).to_have_value('School tuition')
     expect(purpose).to_have_attribute('maxlength', '100')
+    recipient = form.get_by_label('Destinatario' if language == 'es' else 'Recipient', exact=True)
+    expect(recipient).to_have_value('Recipient')
+    recipient.fill('Ana Smith')
     purpose.fill('Correct tuition')
     with page.expect_response(lambda r: r.request.method == 'PATCH' and
                               r.url.endswith(f'/api/ledger/{txn}')) as response:
@@ -227,6 +233,7 @@ def test_signout_ledger_edits_the_printed_purpose(web, language):
     assert response.value.ok, response.value.text()
     page.reload()
     expect(purpose).to_have_value('Correct tuition')
+    expect(recipient).to_have_value('Ana Smith')
     detail = page.request.get(f'/api/review/item/signout/{vid}').json()['data']
     assert detail['voucher']['purpose'] == 'Correct tuition'
     assert 'Correct tuition' in page.request.get(f'/voucher/{vid}/print').text()
