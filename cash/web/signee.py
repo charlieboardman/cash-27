@@ -75,9 +75,16 @@ def signee_page(fy, num):
     if failure:
         return failure
     recipient_slug, _ = _recipient_registry().resolve(v["recipient"])
+    recipient_transaction = None
+    if session.get("admin"):
+        recipient_transaction = g.db.execute(
+            "SELECT txn_id, version FROM transactions WHERE voucher_id=?"
+            " AND txn_type='signout' AND posting_state='active'", (vid,)
+        ).fetchone()
     return render_template(
         "expense_report.html", voucher_id=vid, admin=bool(session.get("admin")),
-        recipient_slug=recipient_slug,
+        recipient_slug=recipient_slug, recipient_transaction=recipient_transaction,
+        recipient_name=v["recipient"],
         default_approver_name=current_admin_name())
 
 

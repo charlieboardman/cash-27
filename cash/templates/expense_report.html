@@ -15,6 +15,16 @@
       <p class="er-kicker" data-i18n="Expense report">Expense report</p>
       <h1>{{ voucher_id }}</h1>
       <p id="er-party" class="muted"></p>
+      {% if recipient_transaction %}
+      <details id="er-edit-recipient" hidden>
+        <summary data-i18n="Edit recipient">Edit recipient</summary>
+        <form id="er-recipient-form" data-txn="{{ recipient_transaction.txn_id }}" data-version="{{ recipient_transaction.version }}">
+          <label><span data-i18n="Recipient">Recipient</span>
+            <input name="recipient" value="{{ recipient_name }}" maxlength="60" required></label>
+          <button class="btn" type="submit" data-i18n="Save">Save</button>
+        </form>
+      </details>
+      {% endif %}
       {% if recipient_slug %}
       <a id="er-all-signouts" class="er-all-signouts"
          href="/signouts/{{ recipient_slug }}"

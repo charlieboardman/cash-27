@@ -345,3 +345,18 @@ def test_same_day_cash_return_can_precede_a_later_expense(web):
     expect(rows.nth(1)).to_contain_text(early["addendum_id"])
     expect(rows.nth(2)).to_contain_text("Later expense")
     expect(rows.nth(3)).to_contain_text(report["cash_rows"]["advances"][-1]["addendum_id"])
+
+
+def test_admin_corrects_recipient_on_open_signout(web):
+    page, post, _ = web
+    vid = signed_signout(page, post)["voucher_id"]
+    page.goto(f"/{vid}")
+    page.locator("#er-edit-recipient summary").click()
+    form = page.locator("#er-recipient-form")
+    form.locator("input").fill("Ana Smith")
+    form.locator("button").click()
+    expect(page.locator("#er-party")).to_contain_text("Ana Smith")
+    expect(page.locator("#er-all-signouts")).to_have_attribute("href", "/signouts/ana-smith")
+    recipient(page, vid)
+    expect(page.locator("#er-party")).to_contain_text("Ana Smith")
+    expect(page.locator("#er-recipient-form")).to_have_count(0)

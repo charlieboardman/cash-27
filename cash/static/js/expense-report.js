@@ -90,7 +90,26 @@
     return t("Draft");
   }
 
+  $("#er-recipient-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const save = form.querySelector("button");
+    save.disabled = true;
+    try {
+      await flushAll();
+      await cashCommand(`/api/ledger/${form.dataset.txn}`, {
+        expected_version: Number(form.dataset.version),
+        recipient: form.elements.recipient.value.trim()
+      }, { method: "PATCH" });
+      window.location.reload();
+    } catch (error) {
+      message(errorText(error));
+      save.disabled = false;
+    }
+  });
+
   function render() {
+    if ($("#er-edit-recipient")) $("#er-edit-recipient").hidden = view.read_only;
     $("#er-party").textContent = `${view.voucher.recipient} · ${view.voucher.purpose}`;
     $("#er-status").textContent = statusLabel();
     $("#er-review").hidden = !view.review.summary;

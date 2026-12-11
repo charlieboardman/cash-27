@@ -39,6 +39,7 @@
     "Receipt amount (USD)": "Importe del recibo (USD)",
     "Receipt amount (MXN)": "Importe del recibo (MXN)",
     "Exchange rate": "Tipo de cambio",
+    "Edit recipient": "Editar destinatario",
     "Recipient": "Destinatario",
     "Enter a recipient name of at most 60 characters on one line.": "Ingrese un nombre de destinatario de hasta 60 caracteres en una línea.",
     "Description": "Descripción",
