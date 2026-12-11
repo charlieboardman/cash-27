@@ -617,6 +617,9 @@ def test_review_delete_receipt_handles_failure_and_preserves_coding(web):
     expect(page.locator("#inbox-count")).to_have_text("1")
     open_documents(page)
     page.locator(".evidence-card").click()
+    # Opening the document and the earlier removal each finish by rebuilding
+    # the record; typing before that lands in the form about to be replaced.
+    page.wait_for_load_state("networkidle")
     if page.locator("#close-documents").is_visible():
         page.locator("#close-documents").click()
     page.locator('#direct-expense-form [name="project"]').fill("Keep receipt coding")
@@ -941,6 +944,10 @@ def test_voucher_and_several_receipts_complete_as_one_payment(web):
     expect(page.locator(".staged-receipt")).to_have_count(2)
     expect(page.locator(".staged-receipt .doc-label")).to_have_text(
         ["Receipt 1", "Receipt 2"])
+    # The upload keeps working after the receipts appear: it saves and then
+    # rebuilds the form, so coding chosen earlier would land in the form
+    # about to be replaced.
+    page.wait_for_load_state("networkidle")
     editor = page.locator("#direct-expense-form .direct-row")
     expect(editor).to_have_count(1)
     editor.locator('[name="expense_account"]').select_option("1000")
@@ -985,6 +992,29 @@ def test_voucher_and_several_receipts_complete_as_one_payment(web):
     expect(links.locator("strong")).to_have_text([
         voucher["voucher_id"], f"{voucher['voucher_id']}-R1",
         f"{voucher['voucher_id']}-R2", f"{voucher['voucher_id']}-R3"])
+
+
+def test_open_attach_menu_survives_a_background_refresh(web):
+    page, post, _ = web
+    voucher = prepare(post)
+    page.goto(f"/review?item=direct_expense:{voucher['voucher_id']}")
+    toggle = page.locator('[data-attach-menu="voucher"] .attach-toggle')
+    options = page.locator('[data-attach-menu="voucher"] .attach-options')
+    toggle.click()
+    expect(options).to_be_visible()
+    # Mark the open menu so the refresh that rebuilds the record is observable.
+    page.evaluate("document.querySelector('.attach-options').dataset.marked = 'yes'")
+    writer = PdfWriter()
+    writer.add_blank_page(612, 792)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    # A new inbox document makes the two-second background poll re-render the record.
+    page.request.post("/api/documents/capture-merge", multipart={
+        "files": {"name": "later.pdf", "mimeType": "application/pdf",
+                  "buffer": buffer.getvalue()}})
+    expect(page.locator(".attach-options[data-marked]")).to_have_count(0)
+    expect(options).to_be_visible()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
 
 
 def test_voucher_prints_authorization_and_one_notes_area_on_one_page(web):

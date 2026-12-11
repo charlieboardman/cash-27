@@ -974,6 +974,27 @@ function closeAttachMenus(except = null) {
     menu.querySelector(".attach-toggle").setAttribute("aria-expanded", "false");
   });
 }
+// Rendering a record rebuilds its documents. An attach menu that is open
+// meanwhile, such as when a background refresh lands, is reopened in place.
+function openAttachMenus() {
+  return [...els.detail.querySelectorAll(".attach-options:not([hidden])")].map(options => {
+    const menu = options.closest(".attach-menu");
+    const noun = menu.dataset.attachMenu;
+    return { noun, focused: menu.contains(document.activeElement),
+      index: [...els.detail.querySelectorAll(`.attach-menu[data-attach-menu="${CSS.escape(noun)}"]`)]
+        .indexOf(menu) };
+  });
+}
+function reopenAttachMenus(opened) {
+  for (const { noun, index, focused } of opened) {
+    const menu = [...els.detail.querySelectorAll(
+      `.attach-menu[data-attach-menu="${CSS.escape(noun)}"]`)][index];
+    if (!menu) continue;
+    menu.querySelector(".attach-options").hidden = false;
+    menu.querySelector(".attach-toggle").setAttribute("aria-expanded", "true");
+    if (focused) menu.querySelector(".attach-options button").focus({ preventScroll: true });
+  }
+}
 document.addEventListener("click", event => {
   if (!event.target.closest(".attach-menu")) closeAttachMenus();
 });
@@ -1655,6 +1676,7 @@ function blockProcessingCommits() {
 
 function renderDetail() {
   if (!state.selectedItem || !state.detail) return;
+  const openedMenus = openAttachMenus();
   state.detailRendering = true;
   switch (state.selectedItem.kind) {
     case "direct_expense": renderDirectExpense(); break;
@@ -1666,6 +1688,7 @@ function renderDetail() {
     default:
       els.detail.innerHTML = `<div class="empty-state"><strong>Unsupported review item</strong></div>`;
   }
+  reopenAttachMenus(openedMenus);
   blockProcessingCommits();
   state.detailRendering = false;
 }

@@ -194,13 +194,15 @@ def test_ledger_deep_link_and_row_drawer_preserve_url_and_scroll(web):
 
     row = page.locator(f'#txns tbody tr[data-txn="{target}"]')
     row.scroll_into_view_if_needed()
-    # Scrolling to the 25th row triggers the next page. Measure from the
-    # settled list so the click and the assertion use the same layout.
+    # Allow the next page triggered by scrolling to settle before clicking.
     expect(page.locator(f'#txns tbody tr[data-txn="{txn_ids[-1]}"]')).to_be_attached()
-    scroll = page.evaluate("window.scrollY")
-    assert scroll > 0
+    assert page.evaluate("window.scrollY") > 0
     row.click()
     expect(page.locator("#transaction-drawer")).to_be_visible()
+    # Playwright's click may scroll the row first, so read the position with
+    # the fixed drawer open: it is the position the drawer must restore.
+    scroll = page.evaluate("window.scrollY")
+    assert scroll > 0
     state = page.evaluate("Object.fromEntries(new URLSearchParams(location.search))")
     assert state == {"view": "all", "type": "bank_withdrawal", "q": "Scrolltest",
                      "txn": str(target)}
