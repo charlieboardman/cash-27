@@ -35,7 +35,14 @@ Run tests with `.venv/bin/pytest`. There are three suites:
   changing Drive backup, Podman, deployment, upgrade, restore, powerwash, local
   backup, or other system-integration code.
 
-Run the full suite, `.venv/bin/pytest`, before pushing a finished change.
+Before pushing, ensure all applicable suites have passed for the current
+changes. Reuse passing results unless subsequent changes could affect them.
+Run only missing or affected suites. Committing, pushing, and deploying are
+not themselves reasons to repeat tests.
+
+Run the full suite (`.venv/bin/pytest`) when explicitly requested or when
+all three suites are needed and none has a reusable result.
+
 Report exactly which suite(s) you ran; never imply the full suite passed when
 only a subset was run.
 
