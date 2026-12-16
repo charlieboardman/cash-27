@@ -80,6 +80,13 @@
 
   async function load() {
     accept(await api("/api/report"));
+    const url = new URL(window.location.href);
+    if (admin && url.searchParams.has("row")) {
+      const row = rowById(url.searchParams.get("row"));
+      if (row && editable(row)) openId = row.id;
+      url.searchParams.delete("row");
+      history.replaceState(history.state, "", url);
+    }
     render();
   }
 

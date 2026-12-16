@@ -20,6 +20,27 @@ def signed_pdf(name="signed.pdf"):
     }
 
 
+def test_inbox_receipt_opens_new_row_on_signed_signout(web):
+    page, post, _ = web
+    vid = signed_signout(page, post)["voucher_id"]
+    post(f"/{vid}/api/rows", purpose="Earlier purchase")
+    scan = page.request.post("/api/documents/capture-merge", multipart={
+        "files": signed_pdf("purchase.pdf")}).json()["data"]["document_id"]
+    page.goto(f"/review?document={scan}")
+    page.get_by_role("button", name="Add receipt to open signout…").click()
+    search = page.get_by_role("searchbox", name="Find an open signout")
+    search.fill("unknown")
+    expect(page.locator("#document-transaction-results")).to_have_text("No matching open signouts")
+    search.fill(vid.lower())
+    page.get_by_role("button", name="Add row", exact=True).click()
+    expect(page.locator("#er-tray")).to_be_visible()
+    expect(page.locator('#er-tray [name="purpose"]')).to_have_value("")
+    page.reload()
+    rows = page.request.get(f"/{vid}/api/report").json()["data"]["rows"]
+    assert [row["document_id"] for row in rows] == [None, scan]
+    assert page.request.get("/api/documents/inbox").json()["data"]["documents"] == []
+
+
 @pytest.mark.parametrize("width,language", [(1440, "en"), (390, "es")])
 def test_log_subrows_edit_one_purchase_and_sum_once(web, width, language):
     page, post, artifacts = web

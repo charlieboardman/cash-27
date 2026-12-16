@@ -61,7 +61,7 @@ const state = {
   purposeDirty: false,
   documentActionType: null,
   documentActionDirty: false,
-  documentAttachSearch: false,
+  documentPicker: null,
   documentReceiptChoices: new Map(),
   documentPickTarget: null,
   mode: "transactions",
@@ -355,7 +355,7 @@ function documentStatus(document) {
 function resetDocumentEntry() {
   state.documentActionType = null;
   state.documentActionDirty = false;
-  state.documentAttachSearch = false;
+  state.documentPicker = null;
 }
 
 const confirmDiscard = (title, message) => cashConfirm(title, {
@@ -405,7 +405,7 @@ async function openDocument(document) {
 }
 
 function renderEvidenceList() {
-  const searchValue = document.getElementById("document-transaction-search")?.value || "";
+  const searchValue = state.documentPicker?.query || "";
   const existingForm = document.getElementById("document-entry-form");
   const entryDraft = existingForm && state.documentActionDirty
     && existingForm.dataset.documentId === state.activeDocument?.document_id
@@ -530,13 +530,19 @@ function inlineDocumentViewer(document, isInbox) {
 // Attach an existing record, or create a new one. One filled primary at most;
 // every other choice uses the same block shape.
 function documentActions(document, suggested) {
+  const signouts = state.documentPicker?.signouts;
+  const addReceipt = "Add receipt to open signout…";
   return `<div class="document-attachment-actions">
     ${suggested ? suggestedDocumentMatch(document, suggested) : ""}
     <button type="button" class="btn action-block${suggested ? "" : " primary"}" id="attach-to-transaction">${suggested
       ? "Choose another transaction…"
       : "Attach to an existing transaction…"}</button>
-    <section id="document-transaction-picker" ${state.documentAttachSearch ? "" : "hidden"}>
-      <label><span>Find an existing transaction</span><input type="search" id="document-transaction-search" placeholder="Date, type, amount, person, or record…" autocomplete="off"></label>
+    <button type="button" class="btn action-block" id="add-signout-receipt"
+      data-i18n="${addReceipt}">${esc(cashI18n.t(addReceipt))}</button>
+    <section id="document-transaction-picker" ${state.documentPicker ? "" : "hidden"}>
+      <label><span>${signouts ? esc(cashI18n.t("Find an open signout")) : "Find an existing transaction"}</span>
+        <input type="search" id="document-transaction-search" placeholder="${signouts
+          ? esc(cashI18n.t("Person, purpose, or signout number…")) : "Date, type, amount, person, or record…"}" autocomplete="off"></label>
       <div id="document-transaction-results"></div>
     </section>
     <div class="document-create-group">
@@ -607,7 +613,7 @@ async function attachDocumentToTransaction(item, target, selectedDocument, butto
   if (state.selectedKey !== keyFor(item)) await selectItem(item);
   if (state.selectedKey !== keyFor(item) || !state.detail) return;
   // Direct expenses keep their existing coding and completion checks.
-  state.documentAttachSearch = false;
+  state.documentPicker = null;
   state.activeDocument = null;
   await applyDocument(target, selectedDocument);
   if (!compactReviewLayout()) state.activeDocument = selectedDocument;
@@ -615,16 +621,51 @@ async function attachDocumentToTransaction(item, target, selectedDocument, butto
   renderDocumentRail();
 }
 
+async function addSignoutReceipt(voucherId, documentId, button) {
+  button.disabled = true;
+  try {
+    if ((state.dirty || state.purposeDirty) && !(await confirmDiscardChanges())) return;
+    const report = await cashCommand(`/${voucherId}/api/rows`, {
+      kind: "expense", date: cashToday(), document_id: documentId,
+    });
+    const row = report.rows.find(row => row.document_id === documentId);
+    state.dirty = state.purposeDirty = false;
+    window.location.assign(`/${voucherId}?row=${encodeURIComponent(row.id)}`);
+  } catch (error) {
+    showMessage(error.message, "danger");
+  } finally { button.disabled = false; }
+}
+
 function renderTransactionMatches() {
   const input = document.getElementById("document-transaction-search");
-  if (!input) return;
+  if (!input || !state.documentPicker) return;
+  state.documentPicker.query = input.value;
   const tokens = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const list = document.getElementById("document-transaction-results");
+  const { signouts } = state.documentPicker;
+  if (signouts) {
+    const documentId = state.activeDocument.document_id;
+    const matches = signouts.filter(item => tokens.every(token =>
+      [item.voucher_id, item.recipient, item.purpose].join(" ").toLowerCase().includes(token)));
+    list.innerHTML = matches.length ? "" : `<p class="muted">${esc(cashI18n.t(
+      signouts.length ? "No matching open signouts" : "No open signouts"))}</p>`;
+    for (const item of matches) {
+      const result = document.createElement("div");
+      result.className = "document-transaction-result";
+      result.innerHTML = `<div><strong>${esc(item.recipient)} · ${esc(item.voucher_id)}</strong>
+        <span>${esc(item.purpose)}</span></div>
+        <button type="button" class="btn ghost">${esc(cashI18n.t("Add row"))}</button>`;
+      result.querySelector("button").addEventListener("click", event =>
+        addSignoutReceipt(item.voucher_id, documentId, event.currentTarget));
+      list.appendChild(result);
+    }
+    return;
+  }
   const candidates = state.attachmentTargets.filter(item => tokens.every(token =>
     [item.id, item.kind, item.type_label, item.label, item.secondary, item.date, item.usd, item.mxn]
       .join(" ").toLowerCase().includes(token)))
     // The open record comes first.
     .sort((a, b) => (keyFor(b) === state.selectedKey) - (keyFor(a) === state.selectedKey));
-  const list = document.getElementById("document-transaction-results");
   list.innerHTML = candidates.length ? "" : '<p class="muted">No matching transactions awaiting documents.</p>';
   for (const item of candidates) {
     const result = document.createElement("div");
@@ -661,9 +702,22 @@ function wireInlineDocumentViewer(container, document) {
     deleteInboxDocument(document, event.currentTarget));
   container.querySelector("#attach-to-transaction")?.addEventListener("click", async () => {
     if (!(await leaveDocumentEntry())) return;
-    state.documentAttachSearch = true;
+    state.documentPicker = {};
     renderEvidenceList();
     window.document.getElementById("document-transaction-search").focus();
+  });
+  container.querySelector("#add-signout-receipt")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const { signouts } = await request("/api/balances");
+      if (!button.isConnected || !(await leaveDocumentEntry())) return;
+      state.documentPicker = { signouts: signouts.filter(item => item.open) };
+      renderEvidenceList();
+      window.document.getElementById("document-transaction-search").focus();
+    } catch (error) {
+      showMessage(error.message, "danger");
+    } finally { button.disabled = false; }
   });
   container.querySelector("#document-transaction-search")?.addEventListener("input", renderTransactionMatches);
   container.querySelectorAll(".record-document-entry").forEach(button => {
@@ -673,7 +727,6 @@ function wireInlineDocumentViewer(container, document) {
       renderDocumentRail();
     });
   });
-  if (state.documentAttachSearch) renderTransactionMatches();
   if (state.documentActionType) wireDocumentEntryForm(document);
   window.cashI18n?.apply();
 }

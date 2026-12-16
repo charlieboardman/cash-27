@@ -148,6 +148,9 @@ connection is required for all application work.
   are also available through the QR suggestion and search before report approval.
   Attaching their signed scans saves them to the report and removes them from
   the inbox; approval still records the cash settlement.
+  **Add receipt to open signout…** lets you search by person, purpose, or
+  signout number. **Add row** attaches the scan to a new draft expense row
+  and opens it for editing.
   A **Create a new transaction** group offers
   **Bank withdrawal** and **Currency exchange**. Delete is in the
   preview's **•••** menu. Capture links each inbox document to this preview.
