@@ -114,9 +114,12 @@ connection is required for all application work.
   On a phone, the table, workspace, and document picker open separately.
 - A **direct expense** starts as one payment. Code the original payment in
   Review. It needs the signed voucher. Select **Also file as a receipt**
-  when the vendor signed its acknowledgment, and attach any
-  number of separate receipts, numbered R1, R2, and so on. Coding keeps the
-  recorded amount. Enter change in a currency the voucher did not pay as a
+  when the vendor signed its acknowledgment. If you missed the checkbox,
+  open the **Needs receipt** row in Review and choose **Also file as a receipt**
+  under the voucher. This action is also available under **Documents** on the
+  original payment in Ledger. The voucher keeps its number. Separate receipts
+  are numbered R1, R2, and so on. Coding keeps the recorded amount.
+  Enter change in a currency the voucher did not pay as a
   negative amount with its **Receipt total**. Before filing a signed voucher,
   **Correct payment** opens the Ledger edit with a reason and history. After completion,
   **Add addendum** records an additional vendor payment or a refund under the
@@ -231,8 +234,8 @@ connection is required for all application work.
   evidence and voids require a reason. Voiding an original direct expense voids its
   payment, voucher, and addenda; voiding an addendum leaves the original and
   sibling addenda intact. A payment with a linked refund must keep that history:
-  void the refund first. A receipt that arrives after a direct expense is
-  complete is added from its ledger detail with the next receipt number.
+  void the refund first. Add a late receipt from **Needs receipt** in Review
+  or the payment's Ledger detail.
   Documents are listed by reference (FY27-0042, FY27-0042-R1), the same names
   the bookkeeper package uses.
 - **Balances** derives the current SAFE and signout balances from the ledger.

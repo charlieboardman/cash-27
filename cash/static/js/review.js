@@ -88,14 +88,15 @@ function compactReviewLayout() {
 }
 
 function updateEvidenceHeading() {
-  if (state.documentPickTarget === "primary") {
+  if (state.documentPickTarget === "support" ||
+      (state.documentPickTarget === "primary" && state.selectedItem?.kind === "late_receipt")) {
+    els.evidenceHeading.textContent = "Choose a receipt";
+  } else if (state.documentPickTarget === "primary") {
     els.evidenceHeading.textContent = state.selectedItem?.kind === "addendum"
       ? "Choose an addendum" : state.selectedItem?.kind === "count"
       ? "Choose a count sheet" : state.selectedItem?.kind === "exchange"
       ? "Choose an exchange receipt" : state.selectedItem?.kind === "withdrawal"
       ? "Choose a withdrawal receipt" : "Choose a voucher";
-  } else if (state.documentPickTarget === "support") {
-    els.evidenceHeading.textContent = "Choose a receipt";
   } else {
     els.evidenceHeading.textContent = "Document inbox";
   }
@@ -294,6 +295,9 @@ async function deleteInboxDocument(document, button) {
   }
 }
 
+const fileLateReceipt = (item, doc) => cashCommand(`/api/ledger/${item.txn_id}/receipts`,
+  { document_id: doc.document_id });
+
 async function confirmDocumentAttachment(item, document, button) {
   if (!item || cashDocumentPending(document)) return;
   const receiptChoice = item.kind === "direct_expense"
@@ -303,7 +307,7 @@ async function confirmDocumentAttachment(item, document, button) {
     if (!(await leaveDocumentEntry())) return;
     if ((state.dirty || state.purposeDirty) && !(await confirmDiscardChanges())) return;
     if (item.kind === "late_receipt") {
-      await cashCommand(`/api/ledger/${item.txn_id}/receipts`, { document_id: document.document_id });
+      await fileLateReceipt(item, document);
     } else if (item.kind === "settlement") {
       await cashCommand(`/${item.voucher_id}/api/settlement/file/${item.settlement_kind}`, {
         document_id: document.document_id, paper_id: item.id });
@@ -441,7 +445,7 @@ async function selectItem(item, { force = false } = {}) {
   if (!force && !(await leaveDocumentEntry())) return;
   const closing = !force && state.selectedKey === keyFor(item);
   clearSelection();
-  if (item.url) {
+  if (item.kind === "expense_report") {
     window.location.assign(item.url);
     return;
   }
@@ -461,6 +465,7 @@ async function selectItem(item, { force = false } = {}) {
     const detail = await cashApi(`/api/review/item/${item.kind}/${item.id}`);
     if (state.selectedKey !== itemKey) return;
     state.detail = detail;
+    if (item.kind === "late_receipt") state.activeDocument = detail.documents[0] || null;
     if (item.kind === "direct_expense") {
       const draft = detail.review_draft;
       state.directRows = draft?.rows;
@@ -507,7 +512,8 @@ function documentRow({ target, label, noun, document, staged = false, extra = ""
   if (!document) return emptyRow(target, label, noun);
   const name = documentName(document);
   const active = state.activeDocument?.document_id === document.document_id;
-  return `<li class="doc-row filled document-drop-slot${staged ? " staged-receipt" : ""}${active ? " active" : ""}"
+  const drop = document.state === "filed" ? "" : " document-drop-slot";
+  return `<li class="doc-row filled${drop}${staged ? " staged-receipt" : ""}${active ? " active" : ""}"
       data-document-slot="${target}">
     <button type="button" class="doc-open" data-document-id="${esc(document.document_id)}"
         aria-label="${esc(t("Preview {label}: {name}", { label, name }))}"${active ? ' aria-current="true"' : ""}>
@@ -797,6 +803,48 @@ function wirePrintVoucher(id, voucher, dirty, save) {
   });
 }
 
+/* ---- receipt for an already coded payment --------------------------------- */
+
+function renderLateReceipt() {
+  const item = state.selectedItem;
+  const detail = state.detail;
+  const [signed] = detail.documents;
+  // The only editable slot here is a separate receipt. The filed voucher
+  // stays available for preview even while that receipt is staged.
+  const receipt = state.primaryDocument;
+  const rows = [];
+  if (signed) {
+    const supporting = signed.roles.includes("support");
+    rows.push(documentRow({ target: "filed", label: supporting ? "Voucher and receipt" : "Voucher",
+      document: signed, extra: supporting || receipt ? "" : cashVoucherReceipt.action(signed.document_id) }));
+  }
+  rows.push(documentRow({ target: "primary", document: receipt, label: "Receipt", noun: "receipt" }));
+  els.detail.innerHTML = `${documentList(rows)}
+    ${receipt ? `<div class="row-actions"><button type="button" class="btn primary" id="file-receipt">${t("File receipt")}</button></div>` : ""}
+    <nav class="drawer-record-tools" aria-label="${t("Transaction actions")}">
+      <a class="btn ghost" href="${esc(item.url)}">${t("Open in ledger")}</a>
+    </nav>`;
+  wireDocumentSlots(els.detail);
+  const button = els.detail.querySelector("[data-use-as-receipt], #file-receipt");
+  button?.addEventListener("click", async () => {
+    if (!(await leaveDocumentEntry()) || !button.isConnected) return;
+    button.disabled = true;
+    try {
+      if (receipt) await fileLateReceipt(item, receipt);
+      else if (!await cashVoucherReceipt.file(button, item.voucher_id, detail.voucher.version)) return;
+      if (state.detail !== detail) {
+        window.cashRefreshNavCounts?.();
+        await loadWorklist();
+        return;
+      }
+      await afterCommit(t(receipt ? "Receipt filed for {id}." : "{id} also filed as a receipt.", { id: item.id }), false);
+    } catch (error) {
+      button.disabled = false;
+      showMessage(cashI18n.error(error), "danger");
+    }
+  });
+}
+
 /* ---- exchange ------------------------------------------------------------- */
 
 function renderExchange() {
@@ -984,7 +1032,7 @@ async function fileAddendum(document) {
 
 function blockProcessingCommits() {
   if (documentsProcessing()) {
-    els.detail.querySelectorAll('button[type="submit"], #file-voucher, #file-addendum').forEach(button => {
+    els.detail.querySelectorAll('button[type="submit"], #file-voucher, #file-addendum, #file-receipt').forEach(button => {
       button.disabled = true;
       button.title = t("Wait for document processing to finish");
     });
@@ -996,6 +1044,7 @@ function renderDetail() {
   const openedMenus = openAttachMenus();
   switch (state.selectedItem.kind) {
     case "direct_expense": renderDirectExpense(); break;
+    case "late_receipt": renderLateReceipt(); break;
     case "exchange":
     case "withdrawal":
     case "count": renderExchange(); break;
@@ -1009,6 +1058,8 @@ function renderDetail() {
 }
 
 async function afterCommit(text, advance) {
+  // Complete & next skips finished payments waiting only on a late receipt.
+  // Otherwise it could immediately reopen the payment just completed.
   const oldVisible = currentFilteredItems().filter(item => !item.url);
   const oldIndex = oldVisible.findIndex(item => keyFor(item) === state.selectedKey);
   clearSelection();

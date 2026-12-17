@@ -10,7 +10,7 @@ written for the bookkeeper.
 | Transaction | `transactions` row, `txn_id` | Shown as "Transaction #123". Not "cash record" or "row". |
 | Direct expense | `direct_expense` voucher | Cash paid straight to a vendor. One original payment plus optional payment/refund addenda; shared receipts support the whole voucher family. |
 | Correct payment | `PATCH /api/ledger/<txn_id>` | An audited change to the recorded payment before the signed voucher is filed. Saving codes or attaching a receipt cannot change that amount. |
-| Also file as a receipt | `use_voucher_as_receipt` | A direct expense's signed voucher also serves as a receipt. It keeps the voucher's own number. |
+| Also file as a receipt | `use_voucher_as_receipt`, `POST /api/vouchers/<voucher_id>/use-as-receipt` | A vendor-signed direct-expense voucher can also serve as a receipt. Choose it in Review or Ledger, even after filing. It keeps its voucher number. |
 | Signout | `signout` voucher | Cash given to a person who returns receipts later. |
 | Recipient | `recipient` | The person holding a signout's cash. Employee pages say "you". |
 | Vendor | `recipient` on a direct expense, `vendor` | |

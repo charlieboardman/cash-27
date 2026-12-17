@@ -1152,6 +1152,47 @@ def test_direct_voucher_attaches_before_coding_and_survives_split_completion(
         assert client.get(attention_url).get_json()["data"]["transactions"] == []
 
 
+def test_only_an_admin_can_mark_the_current_filed_direct_voucher_as_a_receipt(
+        app, conn, client, csrf, pending_expense_review):
+    vid = pending_expense_review["voucher_id"]
+    url = f"/api/vouchers/{vid}/use-as-receipt"
+    signed = document(conn, "signed")
+    body = {"submission_id": sid(), "document_id": signed, "expected_version": 1}
+    assert post(client, csrf, url, body).status_code == 422
+    assert post(client, csrf, f"/api/review/direct-expense/{vid}/attach-voucher", {
+        **body, "submission_id": sid()}).status_code == 200
+    assert post(client, csrf, url, body).status_code == 409
+    body["expected_version"] = 2
+    user = app.test_client()
+    token = user.post("/api/user-login", json={"password": "x"}).json["data"]["csrf"]
+    assert post(user, token, url, body).status_code == 401
+    assert client.post(url, json=body).status_code == 403
+
+    signout = new_signout(conn, purpose="Travel", usd_cents=1000, seq_no=None)["voucher_id"]
+    other = document(conn, "custody")
+    assert post(client, csrf, f"/api/review/signout/{signout}/attach-voucher", {
+        "submission_id": sid(), "expected_version": 1, "document_id": other}).status_code == 200
+    for target in (vid, signout):
+        assert post(client, csrf, f"/api/vouchers/{target}/use-as-receipt",
+                    {**body, "document_id": other}).status_code == 422
+    assert not conn.execute("SELECT 1 FROM transaction_documents WHERE role='support'").fetchone()
+
+    saved = post(client, csrf, url, body)
+    assert saved.status_code == 200, saved.json
+    assert saved.json["data"]["version"] == 3
+    detail = client.get(f"/api/review/item/direct_expense/{vid}").json["data"]
+    assert detail["voucher"]["status"] == "pending"
+    assert set(detail["documents"][0]["roles"]) == {"voucher", "support"}
+    # A new request cannot add duplicate links or advance the version again.
+    again = post(client, csrf, url, {**body, "submission_id": sid(), "expected_version": 3})
+    assert again.json == saved.json
+    completed = post(client, csrf, f"/api/review/direct-expense/{vid}/complete", {
+        "submission_id": sid(), "expected_version": 3, "voucher_document_id": signed,
+        "rows": [{"usd": "20", "expense_account": "EXP_SUPPLIES", "class_code": "GENERAL"}]})
+    assert completed.status_code == 200, completed.json
+    assert not repo.missing_direct_receipts(conn)
+
+
 def test_direct_voucher_attachment_rejects_stale_missing_and_replacement(
         conn, client, csrf, pending_expense_review):
     vid = pending_expense_review["voucher_id"]

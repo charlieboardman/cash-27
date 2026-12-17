@@ -82,6 +82,132 @@ def test_documents_are_an_on_demand_right_slide_over(web, width):
     expect(rail).to_be_hidden()
 
 
+def test_filed_voucher_marked_as_receipt_in_ledger_still_needs_coding(web):
+    page, post, _ = web
+    voucher = prepare(post)
+    vid = voucher["voucher_id"]
+    post(f"/api/review/direct-expense/{vid}/attach-voucher", expected_version=1,
+         document_id=capture(page, "signed.pdf"))
+    page.goto(f"/ledger?txn={voucher['txn_ids'][0]}")
+    page.get_by_role("button", name="Also file as a receipt").click()
+    expect(page.locator(".drawer-documents")).to_contain_text("Voucher and Receipt")
+    expect(page.locator("[data-transaction-status]")).to_contain_text("Incomplete")
+    page.get_by_role("link", name="Finish this transaction").click()
+    expect(page.locator("#use-voucher-as-receipt")).to_be_checked()
+    expect(page.locator("#use-voucher-as-receipt")).to_be_disabled()
+    expect(page.locator("#review-drawer-identity")).to_contain_text("Needs codes")
+
+
+@pytest.fixture
+def completed_without_receipt(web):
+    page, post, _ = web
+    voucher = prepare(post)
+    vid = voucher["voucher_id"]
+    signed = capture(page, "signed.pdf")
+    post(f"/api/review/direct-expense/{vid}/complete", expected_version=1,
+         voucher_document_id=signed, rows=[{"usd": "20", "mxn": "150",
+                                           "class_code": "7.5", "expense_account": "1000"}])
+    return vid, voucher["txn_ids"][0], signed
+
+
+@pytest.mark.parametrize("language,width", [("en", 1440), ("es", 390)])
+def test_reuse_signed_voucher_directly_in_review(web, completed_without_receipt, language, width):
+    page, _, _ = web
+    vid, txn, signed = completed_without_receipt
+    page.set_viewport_size({"width": width, "height": 950})
+    page.add_init_script(f"localStorage.setItem('cash-language', '{language}')")
+    page.goto("/review")
+    page.locator(".review-summary-row").filter(has_text=vid).click()
+    es = language == "es"
+    panel = page.locator("#review-drawer")
+    button = panel.get_by_role("button", name="Archivar también como recibo" if es else
+                               "Also file as a receipt", exact=True)
+    expect(button).to_be_visible()
+    expect(page).to_have_url(re.compile(f"/review\\?item=late_receipt:{vid}$"))
+    expect(panel.locator(".doc-open")).to_have_attribute("data-document-id", signed)
+    if width < 1200:
+        panel.locator(".doc-open").click()
+    expect(page.locator("#document-preview .page-viewer-image")).to_be_visible()
+    if width < 1200:
+        page.locator("#close-documents").click()
+    assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    button.click()
+    expect(page.locator("#review-message")).to_have_text(
+        f"El vale {vid} también se archivó como recibo." if es else f"{vid} also filed as a receipt.")
+    expect(page.locator(".review-summary-row")).to_have_count(0)
+    expect(page.locator('[data-review-mode="transactions"] .count-pill')).to_have_text("0")
+    expect(page.locator('[data-nav-count="review"]').first).to_have_text("0")
+    expect(page).to_have_url(re.compile("/review$"))
+    detail = page.request.get(f"/api/ledger/{txn}").json()["data"]
+    assert {(d["document_id"], d["role"], d["reference"]) for d in detail["documents"]} == {
+        (signed, "voucher", vid), (signed, "support", vid)}
+    assert not detail["transaction"]["missing_receipt"]
+    assert page.evaluate("[...cashI18n.missing]") == []
+
+
+def test_missing_receipt_can_still_be_a_separate_scan_in_review(web, completed_without_receipt):
+    page, _, _ = web
+    vid, txn, signed = completed_without_receipt
+    page.goto(f"/review?item=late_receipt:{vid}")
+    upload(page, "Upload receipt", "separate.pdf")
+    file = page.get_by_role("button", name="File receipt", exact=True)
+    expect(file).to_be_enabled()
+    expect(page.locator("[data-use-as-receipt]")).to_have_count(0)
+    file.click()
+    expect(page.locator("#review-message")).to_have_text(f"Receipt filed for {vid}.")
+    docs = page.request.get(f"/api/ledger/{txn}").json()["data"]["documents"]
+    assert [(d["role"], d["reference"]) for d in docs] == [("voucher", vid), ("support", f"{vid}-R1")]
+    assert docs[0]["document_id"] == signed != docs[1]["document_id"]
+
+
+def test_review_never_files_a_different_scan_than_the_one_previewed(web, completed_without_receipt):
+    page, post, _ = web
+    vid, txn, signed = completed_without_receipt
+    page.goto(f"/review?item=late_receipt:{vid}")
+    button = page.get_by_role("button", name="Also file as a receipt")
+    expect(button).to_be_visible()
+    replacement = capture(page, "replacement.pdf", pages=2)
+    post(f"/api/vouchers/{vid}/replace-scan", old_document_id=signed, document_id=replacement)
+    button.click()
+    expect(page.locator(".voucher-receipt-action output")).to_contain_text("This voucher scan changed")
+    assert page.request.get(f"/api/ledger/{txn}").json()["data"]["transaction"]["missing_receipt"]
+    page.reload()
+    expect(page.locator("#detail .doc-open")).to_have_attribute("data-document-id", replacement)
+
+
+@pytest.mark.parametrize("language,width", [("en", 1440), ("es", 390)])
+def test_reuse_filed_voucher_in_ledger(web, completed_without_receipt, language, width):
+    page, _, _ = web
+    vid, txn, _ = completed_without_receipt
+    page.set_viewport_size({"width": width, "height": 950})
+    page.add_init_script(f"localStorage.setItem('cash-language', '{language}')")
+    page.goto(f"/review?item=late_receipt:{vid}")
+    es = language == "es"
+    page.get_by_role("link", name="Abrir en el libro mayor" if es else "Open in ledger").click()
+    page.wait_for_url(f"**/ledger?txn={txn}")
+    button = page.get_by_role("button", name="Archivar también como recibo" if es else
+                              "Also file as a receipt", exact=True)
+    expect(page.locator("[data-transaction-status]")).to_be_visible()
+    notes = page.locator('#history-edit-form [name="notes"]')
+    notes.fill("Unfinished edit")
+    button.click()
+    link = page.locator(".drawer-documents .document-link")
+    role = "Vale y recibo" if es else "Voucher and Receipt"
+    expect(link).to_contain_text(role)
+    expect(link.locator("strong")).to_have_text(vid)
+    expect(button).to_have_count(0)
+    expect(page.locator("[data-transaction-status]")).to_have_count(0)
+    expect(notes).to_have_value("Unfinished edit")
+    expect(page.locator('[data-nav-count="review"]').first).to_have_text("0")
+    page.reload()
+    expect(link).to_contain_text(role)
+    expect(button).to_have_count(0)
+    expect(notes).to_have_value("")
+    page.goto("/review")
+    expect(page.locator("#queue-summary")).to_contain_text("0")
+    expect(page.locator(".review-summary-row")).to_have_count(0)
+
+
 def test_receipt_autosave_leaves_suggested_voucher_for_confirmation(web):
     from cash.db import connect
     from cash.web.qr_capture import record_match

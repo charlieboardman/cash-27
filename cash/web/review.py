@@ -318,11 +318,21 @@ def item_detail(kind, item_id):
             "usd": to_text(sum(sign(row) * row["usd_cents"] for row in rows)),
             "mxn": to_text(sum(sign(row) * row["mxn_centavos"] for row in rows)),
             "print_url": f"/balances/count/{rows[0]['txn_id']}/print"}})
-    if kind == "direct_expense":
+    if kind in ("direct_expense", "late_receipt"):
         voucher = g.db.execute("SELECT * FROM vouchers WHERE voucher_id=?",
                                (item_id,)).fetchone()
         if not voucher:
             return err("not_found", "Voucher not found", 404)
+        if kind == "late_receipt":
+            if voucher["type"] != "direct_expense" or voucher["status"] != "complete":
+                return err("not_found", "Direct expense not found", 404)
+            # Addenda also have signed papers. Only the active original can
+            # become the payment's receipt.
+            original = prep.direct_voucher_document(g.db, item_id)
+            documents = [doc for doc in _documents_for_voucher(item_id)
+                         if doc["document_id"] == original and doc["state"] == "filed"
+                         and doc["doc_type"] == "voucher"]
+            return ok({"kind": kind, "voucher": _voucher_view(voucher), "documents": documents})
         sparse = g.db.execute(
             "SELECT txn_id, date, usd_cents, mxn_centavos FROM transactions WHERE voucher_id=?"
             " AND posting_state='active' ORDER BY allocation_line, txn_id",

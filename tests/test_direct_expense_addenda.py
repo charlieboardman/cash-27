@@ -337,11 +337,14 @@ def test_small_refunds_use_remaining_line_capacity(client, conn, csrf):
             (completed["txn_ids"][0], -1), (completed["txn_ids"][1], -1)]
 
 
+@pytest.mark.parametrize("after_filing", [False, True])
 def test_voucher_as_receipt_keeps_family_name_on_addendum_and_report(
-        app, client, conn, csrf):
+        app, client, conn, csrf, after_filing):
     opening(client, csrf)
     prepared, completed = completed_expense(
-        client, csrf, conn, usd="100", voucher_as_receipt=True)
+        client, csrf, conn, usd="100", voucher_as_receipt=not after_filing, splits=[
+            {"usd": "60", "expense_account": "EXP_SUPPLIES", "class_code": "GENERAL"},
+            {"usd": "40", "expense_account": "EXP_PROGRAMS", "class_code": "GENERAL"}])
     voucher_id = prepared["voucher_id"]
     added = create_addendum(
         client, csrf, voucher_id, usd="50").get_json()["data"]
@@ -350,6 +353,33 @@ def test_voucher_as_receipt_keeps_family_name_on_addendum_and_report(
         "submission_id": sid(), "expected_version": 1,
         "document_id": "signed-a1"})
     assert filed.status_code == 200, filed.get_json()
+
+    if after_filing:
+        url = f"/api/vouchers/{voucher_id}/use-as-receipt"
+        txn = completed["txn_ids"][1]
+        payment = client.get(f"/api/ledger/{txn}").json["data"]
+        assert payment["transaction"]["missing_receipt"]
+        [voucher] = payment["documents"]
+        doc = voucher["document_id"]
+        review = client.get(f"/api/review/item/late_receipt/{voucher_id}").json["data"]
+        assert [d["document_id"] for d in review["documents"]] == [doc]
+        assert review["voucher"]["version"] == voucher["voucher_version"]
+        body = {"submission_id": sid(), "expected_version": voucher["voucher_version"],
+                "document_id": doc}
+        before = [tuple(row) for row in conn.execute("SELECT * FROM transactions ORDER BY txn_id")]
+        revision = repo.ledger_revision(conn)
+        assert post(client, csrf, url, {**body, "document_id": "signed-a1"}).status_code == 422
+        result = post(client, csrf, url, body)
+        assert result.status_code == 200, result.json
+        assert post(client, csrf, url, body).json == result.json
+        assert repo.ledger_revision(conn) == revision
+        assert [tuple(row) for row in conn.execute("SELECT * FROM transactions ORDER BY txn_id")] == before
+        assert not conn.execute("SELECT 1 FROM receipts WHERE voucher_id=?", (voucher_id,)).fetchone()
+        assert {row[0] for row in conn.execute(
+            "SELECT txn_id FROM transaction_documents WHERE document_id=? AND role='support'",
+            (doc,))} == set(completed["txn_ids"] + added["txn_ids"])
+        assert client.get("/api/review/worklist").json["data"]["items"] == []
+        assert client.get("/api/ledger?view=attention").json["data"]["transactions"] == []
 
     detail = client.get(f"/api/ledger/{added['txn_ids'][0]}").get_json()["data"]
     references = {doc["reference"] for doc in detail["documents"]}

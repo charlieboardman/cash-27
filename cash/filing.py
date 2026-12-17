@@ -186,6 +186,34 @@ def direct_voucher_document(conn, voucher_id):
     return row["document_id"] if row else None
 
 
+def use_direct_voucher_as_receipt(conn, *, voucher_id, document_id, expected_version):
+    """Give the filed original a second role, without numbering a new receipt."""
+    voucher = conn.execute(
+        "SELECT v.version FROM vouchers v JOIN documents d USING (voucher_id)"
+        " WHERE v.voucher_id=? AND v.type='direct_expense' AND v.status IN ('pending','complete')"
+        " AND d.document_id=? AND d.doc_type='voucher' AND d.state='filed'",
+        (voucher_id, document_id)).fetchone()
+    if not voucher or direct_voucher_document(conn, voucher_id) != document_id:
+        raise ValidationFailure("scan_changed", "This voucher scan changed. Reload and try again.")
+    if voucher["version"] != expected_version:
+        raise repo.ConflictError("These records changed. Reload the page before trying again.")
+
+    # Receipts belong to every active allocation, including payments and refunds
+    # already added to the voucher. Future addenda inherit these links as usual.
+    links = conn.execute(
+        "INSERT INTO transaction_documents (txn_id, document_id, role)"
+        " SELECT txn_id, ?, 'support' FROM transactions WHERE voucher_id=?"
+        " AND txn_type='expense' AND posting_state='active'"
+        " ON CONFLICT (txn_id, document_id, role) DO NOTHING",
+        (document_id, voucher_id))
+    if links.rowcount:
+        conn.execute(
+            "UPDATE vouchers SET version=version+1, updated_at="
+            " strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE voucher_id=?", (voucher_id,))
+    return {"voucher_id": voucher_id, "document_id": document_id,
+            "version": expected_version + int(links.rowcount > 0)}
+
+
 def attach_direct_expense_voucher(conn, *, voucher_id, expected_version, document_id,
                                   use_voucher_as_receipt=False):
     if not isinstance(use_voucher_as_receipt, bool):

@@ -570,13 +570,17 @@ direct expense.
 
 A signed authorization voucher is always required. A vendor-signed voucher may
 also serve as a receipt: review's explicit, initially unchecked “Also file as a
-receipt” checkbox files it under both the `voucher` and `support` roles. Any
-number of separate receipts may be attached as well, whether or not that box is
-checked. Each separate receipt gets a receipt ID (`FY27-0042-R1`, `-R2`, ...)
+receipt” checkbox files it under both the `voucher` and `support` roles. If the
+voucher was filed without that choice, the same action is available on the
+**Needs receipt** row in Review and in the original payment's Ledger detail
+before or after completion. It adds the `support` role
+to the current scan across the active voucher family, keeping the voucher
+reference. Any number of separate receipts may be attached as well.
+Each separate receipt gets a receipt ID (`FY27-0042-R1`, `-R2`, ...)
 holding its document and no amounts, and is attached to every line of the
 payment; no line's `receipt_id` points at it. Attaching receipts never changes
 the accounting: the original payment is always one movement. A receipt that
-arrives after completion is added from the ledger detail and numbered the same way.
+arrives after completion is added from Review or Ledger and numbered the same way.
 
 A completed direct expense's ledger detail offers **Add addendum** for an
 additional vendor payment or vendor refund. Each addendum allocates the next
@@ -918,7 +922,9 @@ on its own page (§12) and is never presented as a ledger row.
 
 The Transactions tab includes direct payments, signouts, addenda, exchanges,
 withdrawals and safe counts. A completed direct payment missing receipts appears
-once per voucher family and opens in Ledger. Each tab shows its count. If only
+once per voucher family. It opens in Review with a preview of the filed voucher,
+**Also file as a receipt**, a slot for a separate receipt and a link to Ledger.
+Each tab shows its count. If only
 expense reports await review, that tab opens first. Badges identify missing
 documents, missing codes or pending completion. Filter by need or search by
 reference, date, type, person, purpose or amount.
@@ -1035,7 +1041,7 @@ document the user abandons without committing falls back to inbox state;
 nothing is lost.
 
 An attachment may be replaced until the item is completed. After completion,
-an administrator may add a receipt to a direct expense from its ledger detail;
+an administrator may add a receipt to a direct expense in Review or Ledger;
 it is numbered like the others and creates no cash correction.
 
 Expense reports are reviewed and approved on their own page (§12), not in the

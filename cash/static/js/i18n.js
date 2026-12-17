@@ -40,6 +40,8 @@
       "Avance guardado. Adjunte el vale firmado para completar el gasto pendiente.",
     "Progress saved. The expense stays open until completed.": "Avance guardado. El gasto sigue pendiente.",
     "Also file as a receipt": "Archivar también como recibo",
+    "{id} also filed as a receipt.": "El vale {id} también se archivó como recibo.",
+    "Receipt filed for {id}.": "Se archivó el recibo del vale {id}.",
     "Suggested transaction:": "Transacción sugerida:",
     "Choose another transaction…": "Elegir otra transacción…",
     "Attach to an existing transaction…": "Adjuntar a una transacción existente…",

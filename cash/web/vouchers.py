@@ -108,6 +108,23 @@ def update_purpose(voucher_id):
     return ok(result)
 
 
+@bp.post("/api/vouchers/<voucher_id>/use-as-receipt")
+@admin_required
+def use_as_receipt(voucher_id):
+    data = json_body("submission_id", "expected_version", "document_id")
+    try:
+        submission = str(uuid.UUID(data["submission_id"]))
+        version, document_id = data["expected_version"], data["document_id"]
+        if type(version) is not int or version < 1 or not isinstance(document_id, str) or not document_id:
+            raise ValueError()
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return err("bad_request", "Valid submission_id, expected_version and document_id required", 400)
+    return ok(run_command(
+        g.db, submission, "use_direct_voucher_as_receipt",
+        lambda c: prep.use_direct_voucher_as_receipt(
+            c, voucher_id=voucher_id, document_id=document_id, expected_version=version)))
+
+
 @bp.post("/api/vouchers/<voucher_id>/replace-scan")
 @admin_required
 def replace_scan(voucher_id):

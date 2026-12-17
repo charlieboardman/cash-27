@@ -25,7 +25,8 @@ from .direct_payments import (add_direct_expense_receipt, complete_direct_expens
 from .filing import (_require_inbox_document, attach_direct_expense_voucher,
                      attach_signout_voucher, complete_addendum_document, complete_cash_receipt,
                      direct_voucher_document, file_document, replace_voucher_scan,
-                     staged_document_ids, update_signout_purpose, voucher_paper_filed)
+                     staged_document_ids, update_signout_purpose, use_direct_voucher_as_receipt,
+                     voucher_paper_filed)
 
 
 def fiscal_year_for(date: str, fy_start_month: int = 9) -> int:

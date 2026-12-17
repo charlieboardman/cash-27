@@ -1,7 +1,32 @@
-/* Replace filed voucher paper; both entry points use the same dialog. */
+/* Filed voucher actions shared by Review and Ledger. */
 (function (global) {
   const esc = global.cashEsc;
   const t = key => cashI18n.t(key);
+  function receiptAction(documentId) {
+    return `<div class="voucher-receipt-action">
+      <button type="button" class="btn" data-use-as-receipt="${esc(documentId)}"
+        aria-describedby="receipt-note-${esc(documentId)}" data-i18n="Also file as a receipt">${esc(t("Also file as a receipt"))}</button>
+      <small class="muted" id="receipt-note-${esc(documentId)}"
+        data-i18n="Only if the vendor signed the acknowledgment.">${esc(t("Only if the vendor signed the acknowledgment."))}</small>
+      <output role="alert" class="drawer-status" hidden></output></div>`;
+  }
+  async function useAsReceipt(button, voucherId, version) {
+    const status = button.parentElement.querySelector("output");
+    button.disabled = true;
+    status.hidden = true;
+    try {
+      await cashCommand(`/api/vouchers/${encodeURIComponent(voucherId)}/use-as-receipt`, {
+        document_id: button.dataset.useAsReceipt, expected_version: version });
+      return true;
+    } catch (error) {
+      status.textContent = cashI18n.error(error);
+      status.hidden = false;
+      button.disabled = false;
+      return false;
+    }
+  }
+  global.cashVoucherReceipt = { action: receiptAction, file: useAsReceipt };
+
   function menu(documentId) {
     return `<details class="scan-actions"><summary aria-label="${esc(t('Document actions'))}">⋯</summary>
       <button type="button" class="text-button" data-replace-scan="${esc(documentId)}">${esc(t('Replace scan'))}</button></details>`;

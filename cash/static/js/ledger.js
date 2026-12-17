@@ -244,6 +244,21 @@ function editFields(transaction, data, classOptions, requiresClass) {
   return editable.map(name => fields[name]).join("");
 }
 
+function documentCard(transaction, doc) {
+  const voucher = doc.doc_type === "voucher" && doc.roles.includes("voucher") &&
+    transaction.posting_state === "active";
+  const canUseAsReceipt = doc.voucher_version != null && !doc.roles.includes("support");
+  const role = doc.doc_type === "statement" ? "No-receipt statement"
+    : doc.doc_type === "purchase_log" ? "Purchase log"
+    : doc.doc_type === "physical_count" ? "Count sheet"
+    : ["voucher", "support"].filter(name => doc.roles.includes(name)).map(name => documentRoles[name]).join(" and ");
+  return `<div class="scan-document"><a class="document-link" href="${esc(doc.stream_url)}" data-document-id="${esc(doc.document_id)}">
+    <span class="pdf-mark">PDF</span><span><strong>${esc(doc.reference)}</strong>
+     <small><span data-i18n>${esc(role)}</span> · <span data-count="${esc(doc.page_count || "?")}" data-i18n="{count} ${doc.page_count === 1 ? "page" : "pages"}"></span></small></span></a>
+    ${voucher ? cashReplaceScan.menu(doc.document_id) : ""}</div>
+    ${canUseAsReceipt ? cashVoucherReceipt.action(doc.document_id) : ""}`;
+}
+
 function renderDrawer(data) {
   const transaction = data.transaction;
   const title = document.getElementById("drawer-title");
@@ -262,16 +277,27 @@ function renderDrawer(data) {
     documentsById.set(document.document_id,
       { ...(seen && document.role !== "voucher" ? seen : document), roles });
   }
-  const documents = documentsById.size ? [...documentsById.values()].map(document =>
-    `<div class="scan-document"><a class="document-link" href="${esc(document.stream_url)}" data-document-id="${esc(document.document_id)}">
-      <span class="pdf-mark">PDF</span><span><strong>${esc(document.reference)}</strong>
-       <small><span data-i18n>${esc(document.doc_type === "statement" ? "No-receipt statement"
-        : document.doc_type === "purchase_log" ? "Purchase log"
-        : document.doc_type === "physical_count" ? "Count sheet"
-        : ["voucher", "support"].filter(role => document.roles.includes(role))
-          .map(role => documentRoles[role]).join(" and "))}</span> · <span data-count="${esc(document.page_count || "?")}" data-i18n="{count} ${document.page_count === 1 ? "page" : "pages"}"></span></small></span></a>${transaction.posting_state === "active" && document.doc_type === "voucher" && document.roles.includes("voucher") ? cashReplaceScan.menu(document.document_id) : ""}</div>`).join("") :
+  const documents = () => documentsById.size ? [...documentsById.values()].map(doc =>
+    documentCard(transaction, doc)).join("") :
     `<p class="muted" data-i18n>No documents attached.</p>`;
   drawerBody.onclick = async event => {
+    const use = event.target.closest("[data-use-as-receipt]");
+    if (use) {
+      const doc = documentsById.get(use.dataset.useAsReceipt);
+      if (!await cashVoucherReceipt.file(use, transaction.voucher_id, doc.voucher_version)) return;
+      // Refresh only the documents so an unfinished Ledger edit stays intact.
+      if (use.isConnected && currentTransactionId === transaction.txn_id) {
+        doc.roles.push("support");
+        const list = use.closest(".drawer-documents");
+        list.innerHTML = documents();
+        cashI18n.apply(list);
+        if (transaction.missing_receipt) drawerBody.querySelector("[data-transaction-status]")?.remove();
+        list.querySelector(`[data-document-id="${CSS.escape(doc.document_id)}"]`).focus({ preventScroll: true });
+      }
+      window.cashRefreshNavCounts?.();
+      await load(currentFilterQuery());
+      return;
+    }
     const replace = event.target.closest('[data-replace-scan]');
     if (replace) {
       replace.closest('details').open = false;
@@ -300,7 +326,7 @@ function renderDrawer(data) {
     `<p class="muted" data-i18n="No edits">${esc(cashI18n.t("No edits"))}</p>`;
   const stateLabel = transactionStatus(transaction);
   const stateFact = stateLabel
-    ? `<div class="fact"><span data-i18n>Status</span><strong data-i18n>${esc(stateLabel)}</strong></div>`
+    ? `<div class="fact" data-transaction-status><span data-i18n>Status</span><strong data-i18n>${esc(stateLabel)}</strong></div>`
     : "";
   const openingWarning = transaction.txn_type === "opening"
     ? `<p class="notice warning" data-i18n>Changing starting cash recalculates every
@@ -359,6 +385,8 @@ function renderDrawer(data) {
     : transaction.count_id ? `<a class="btn ghost" href="/balances/count/${transaction.count_id}/print"
         target="_blank" rel="noopener" data-i18n>Print count sheet</a>${transaction.incomplete
         ? ` <a class="btn primary" href="/review?item=count:${transaction.count_id}" data-i18n>Attach count sheet</a>` : ""}` : "";
+  const paperwork = `<section class="drawer-section"><h3 data-i18n>Documents</h3>
+    <div class="drawer-documents">${documents()}</div>${attachReceipt}${addReceipt}</section>`;
   drawerBody.innerHTML = `<section class="drawer-summary">
       <div class="fact-grid">
         <div class="fact"><span data-i18n>Type</span><strong data-i18n>${esc(typeLabel(transaction.txn_type))}</strong></div>
@@ -373,6 +401,7 @@ function renderDrawer(data) {
       </div>
     </section>
     ${directAddendumMarkup}
+    ${directPayment ? paperwork : ""}
     <form id="history-edit-form" class="drawer-section">
       <h3 data-i18n>Edit</h3>
       ${openingWarning}
@@ -386,8 +415,7 @@ function renderDrawer(data) {
       <output class="drawer-status" role="alert"></output>
       <button class="btn primary" ${transaction.posting_state !== "active" ? "disabled" : ""} data-i18n>Save changes</button>
     </form>
-    <section class="drawer-section"><h3 data-i18n>Documents</h3>
-      <div class="drawer-documents">${documents}</div>${attachReceipt}${addReceipt}</section>
+    ${directPayment ? "" : paperwork}
     <section class="drawer-section"><h3 data-i18n="Edit history">${esc(cashI18n.t("Edit history"))}</h3>${edits}</section>
     ${transaction.posting_state === "active" ? `<form id="void-form" class="drawer-section danger-zone">
       <h3 data-i18n>Void</h3>
@@ -469,6 +497,7 @@ function renderDrawer(data) {
     try {
       await cashCommand(`/api/ledger/${transaction.txn_id}/receipts`, {
         document_id: new FormData(event.target).get("document_id") });
+      window.cashRefreshNavCounts?.();
       await load(currentFilterQuery());
       await openTransaction(transaction.txn_id);
     } catch (error) { status.textContent = cashI18n.error(error); }

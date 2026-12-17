@@ -201,7 +201,7 @@ def transaction_detail(txn_id):
             purpose_locked = prep.voucher_paper_filed(g.db, transaction["voucher_id"])
     rows = [dict(row) for row in g.db.execute(
         "SELECT d.document_id, d.display_name, d.page_count,"
-        " d.doc_type, td.role"
+        " d.doc_type, d.state, td.role"
         " FROM transaction_documents td JOIN documents d ON"
         " d.document_id=td.document_id WHERE td.txn_id=?"
         " ORDER BY td.position, d.created_at", (txn_id,))]
@@ -242,7 +242,7 @@ def transaction_detail(txn_id):
     parent = None
     if transaction["voucher_id"]:
         parent = g.db.execute(
-            "SELECT status, type FROM vouchers WHERE voucher_id=?",
+            "SELECT status, type, version FROM vouchers WHERE voucher_id=?",
             (transaction["voucher_id"],)).fetchone()
         if parent:
             voucher_statuses[transaction["voucher_id"]] = parent["status"]
@@ -266,6 +266,11 @@ def transaction_detail(txn_id):
         transaction_data["payment_locked"] = prep.voucher_paper_filed(g.db, transaction["voucher_id"])
     transaction_data["voucher_type"] = parent["type"] if parent else None
     transaction_data["voucher_status"] = parent["status"] if parent else None
+    if parent and parent["type"] == "direct_expense" and parent["status"] in ("pending", "complete") \
+            and transaction["posting_state"] == "active" and not transaction["addendum_id"]:
+        for doc in documents:
+            if doc["role"] == "voucher" and doc["doc_type"] == "voucher" and doc["state"] == "filed":
+                doc["voucher_version"] = parent["version"]
     if parent and parent["type"] == "direct_expense" \
             and parent["status"] == "complete" and transaction["posting_state"] == "active":
         transaction_data["direct_addendum"] = {
