@@ -1,7 +1,359 @@
-/* English / Español for the expense report page (recipient and administrator)
-   and the employee sign-in. The choice is remembered in this browser. */
+/* English / Español. The choice is remembered in this browser. */
 (function (global) {
   const spanish = {
+    "Overview": "Resumen", "Review": "Revisión", "Capture": "Capturar",
+    "Balances": "Saldos", "Ledger": "Libro mayor", "Reports": "Reportes",
+    "Settings": "Configuración", "New transaction": "Nueva transacción",
+    "New": "Nueva", "Work": "Trabajo", "Search": "Buscar", "More": "Más",
+    "Cash": "Efectivo", "Log out": "Cerrar sesión", "Collapse": "Contraer",
+    "People": "Personas", "Accounting": "Contabilidad", "System": "Sistema",
+    "Transactions and documents": "Transacciones y documentos",
+    "Transaction, person, voucher, document": "Transacción, persona, vale o documento",
+    "Transactions": "Transacciones", "Expense reports": "Reportes de gastos",
+    "All needs": "Todos los pendientes", "Documents": "Documentos", "Codes": "Códigos",
+    "Filter records": "Filtrar registros", "Filter by need": "Filtrar por pendiente",
+    "Filter by ID, person, or amount…": "Filtrar por ID, persona o monto…",
+    "Search {label}": "Buscar: {label}",
+    "account or class code": "código de cuenta o clase",
+    "Type a code or any part of its name": "Escriba un código o parte de su nombre",
+    "No matching codes": "No hay códigos que coincidan",
+    "1 match · Tab or Enter to select": "1 coincidencia · Tab o Enter para seleccionar",
+    "{count} matches · Tab or Enter to select": "{count} coincidencias · Tab o Enter para seleccionar",
+    "Details": "Detalles", "Needs": "Pendientes",
+    "USD cash": "Efectivo USD", "MXN cash": "Efectivo MXN",
+    "Nothing to review.": "No hay nada que revisar.",
+    "{count} shown": "{count} visibles",
+    "{count} transaction to review": "{count} transacción por revisar",
+    "{count} transactions to review": "{count} transacciones por revisar",
+    "{count} expense report to review": "{count} reporte de gastos por revisar",
+    "{count} expense reports to review": "{count} reportes de gastos por revisar",
+    "Needs receipt": "Falta el recibo", "Needs voucher": "Falta el vale",
+    "Needs completion": "Falta completar el gasto",
+    "Needs count sheet": "Falta la hoja de conteo", "Needs approval": "Falta aprobación",
+    "Direct expense": "Gasto directo", "Signout": "Entrega de efectivo",
+    "Safe count": "Conteo de caja", "Bank withdrawal": "Retiro bancario",
+    "Currency exchange": "Cambio de moneda", "As voucher": "Como vale",
+    "As receipt": "Como recibo", "File receipt": "Archivar recibo",
+    "Correct payment": "Corregir pago", "Save progress": "Guardar avance",
+    "Receipts saved. Coding unsaved.": "Recibos guardados. Códigos sin guardar.",
+    "Progress saved. Attach the signed voucher to finish. This expense stays in the queue until then.":
+      "Avance guardado. Adjunte el vale firmado para completar el gasto pendiente.",
+    "Progress saved. The expense stays open until completed.": "Avance guardado. El gasto sigue pendiente.",
+    "Also file as a receipt": "Archivar también como recibo",
+    "Suggested transaction:": "Transacción sugerida:",
+    "Choose another transaction…": "Elegir otra transacción…",
+    "Attach to an existing transaction…": "Adjuntar a una transacción existente…",
+    "Find an existing transaction": "Buscar una transacción existente",
+    "Date, type, amount, person, or record…": "Fecha, tipo, monto, persona o registro…",
+    "No matching transactions awaiting documents.": "No hay transacciones coincidentes con documentos pendientes.",
+    "Create a new transaction": "Crear una transacción",
+    "New document": "Nuevo documento", "Save document": "Guardar documento",
+    "Uploading document…": "Subiendo documento…", "Open Review": "Abrir revisión",
+    "One photo per page, or choose images and PDFs. Pages are combined in the order shown.":
+      "Tome una foto por página o elija imágenes y PDF. Las páginas se combinan en el orden mostrado.",
+    "Add a page to save this document.": "Agregue una página para guardar este documento.",
+    "Document inbox": "Bandeja de documentos", "Upload": "Subir",
+    "Inbox": "Bandeja de entrada", "Recipient draft": "Borrador del destinatario",
+    "Discarded": "Descartado", "Missing": "Faltante",
+    "Unattached": "Sin adjuntar", "Drop a PDF or photo here": "Suelte aquí un PDF o una foto",
+    "The inbox is empty": "La bandeja está vacía",
+    "Documents could not be loaded": "No se pudieron cargar los documentos",
+    "Can't refresh the inbox right now. Showing the last list; trying again.":
+      "No se pudo actualizar la bandeja. Se muestra la última lista mientras se vuelve a intentar.",
+    "Document processing…": "Procesando documento…",
+    "Processing failed; review this document manually.": "El procesamiento falló; revise este documento manualmente.",
+    "Filed": "Archivado", "Attachment confirmed": "Documento adjuntado",
+    "{id} completed.": "{id} completado.",
+    "Saved to the inbox ({pages}). Take the next photo when you are ready.":
+      "Guardado en la bandeja ({pages}). Tome la siguiente foto cuando quiera.",
+    "Previous": "Anterior", "Next": "Siguiente", "Delete document": "Eliminar documento",
+    "No match": "Sin coincidencia", "Suggested: {id}": "Sugerencia: {id}",
+    "Choose an addendum": "Elija un anexo", "Choose a count sheet": "Elija una hoja de conteo",
+    "Choose an exchange receipt": "Elija un recibo de cambio",
+    "Choose a withdrawal receipt": "Elija un recibo de retiro",
+    "Choose a voucher": "Elija un vale", "Choose a receipt": "Elija un recibo",
+    "Skip to content": "Saltar al contenido", "Main": "Principal", "Mobile": "Celular",
+    "Close search": "Cerrar búsqueda", "Search results": "Resultados de búsqueda",
+    "No matching transactions or documents": "No hay transacciones ni documentos coincidentes",
+    "Search unavailable": "Búsqueda no disponible",
+    "The Drive backup has not completed in over 36 hours.": "Han pasado más de 36 horas sin completar la copia en Drive.",
+    "Check Drive backup": "Revisar copia en Drive",
+    "Capture document": "Capturar documento", "Count safe": "Contar caja",
+    "Quick actions": "Acciones rápidas", "Needs attention": "Requiere atención",
+    "Cash position": "Situación del efectivo", "Cash summary": "Resumen de efectivo",
+    "Safe": "Caja", "Basis USD": "Base en USD",
+    "Back": "Volver", "Back to Capture": "Volver a Captura", "Back to Overview": "Volver al resumen",
+    "Back to Review": "Volver a Revisión", "Back to Ledger": "Volver al libro mayor",
+    "Back to Reports": "Volver a Reportes", "Back to Settings": "Volver a Configuración",
+    "Value USD": "Valor en USD", "Inbox documents": "Documentos en la bandeja",
+    "None": "Ninguno", "{count} more": "{count} más",
+    "{count} row": "{count} fila", "{count} rows": "{count} filas",
+    "Expand": "Expandir", "Expand navigation": "Expandir navegación", "Collapse navigation": "Contraer navegación",
+    "Keyboard shortcut": "Atajo de teclado", "Unsupported review item": "Registro de revisión no compatible",
+
+    // Administration
+    "Log in": "Iniciar sesión", "Administrator password": "Contraseña de administrador",
+    "To install, choose Install app or Add to Home Screen in your browser’s menu.":
+      "Para instalar, elija Instalar aplicación o Agregar a la pantalla de inicio en el menú del navegador.",
+    "Employee password": "Contraseña de empleados", "New employee password": "Nueva contraseña de empleados",
+    "Confirm employee password": "Confirmar contraseña de empleados", "Save employee password": "Guardar contraseña de empleados",
+    "Employee password saved.": "Contraseña de empleados guardada.",
+    "Shared password for expense report pages. Takes effect at the next sign-in; people already signed in stay signed in.":
+      "Contraseña compartida para los reportes de gastos. Se aplica al próximo inicio de sesión sin cerrar las sesiones actuales.",
+    "Signout recipients": "Destinatarios de entregas", "Also known as": "Otros nombres",
+    "Add recipient": "Agregar destinatario", "Save recipient": "Guardar destinatario",
+    "Remove signout recipient?": "¿Quitar al destinatario de las entregas?",
+    "Signout recipient added.": "Destinatario de entregas agregado.",
+    "Signout recipient saved.": "Destinatario de entregas guardado.",
+    "Signout recipient removed.": "Destinatario de entregas eliminado.",
+    "No signout recipients have been added.": "No se han agregado destinatarios de entregas.",
+    "That signout recipient already exists.": "Ese destinatario ya existe.",
+    "Signout recipient not found": "No se encontró al destinatario de entregas",
+    "Travel": "Viajes", "Program services": "Servicios del programa",
+    "Account codes": "Códigos de cuenta", "Add account code": "Agregar código de cuenta",
+    "Class codes": "Códigos de clase", "Add class code": "Agregar código de clase",
+    "Account code added.": "Código de cuenta agregado.", "Class code added.": "Código de clase agregado.",
+    "No account codes have been added.": "No se han agregado códigos de cuenta.",
+    "No class codes have been added.": "No se han agregado códigos de clase.",
+    "On": "Activo", "Off": "Inactivo", "Turn on": "Activar", "Turn off": "Desactivar",
+    "Drive backup": "Copia de seguridad en Drive", "Access token": "Token de acceso",
+    "Changing it stops the script until it has the new one.": "Al cambiarlo, el script se detiene hasta que tenga el nuevo token.",
+    "Save token": "Guardar token", "Generate token": "Generar token", "Copy": "Copiar",
+    "Token copied.": "Token copiado.", "Copy the selected token.": "Copie el token seleccionado.",
+    "Replace the token?": "¿Reemplazar el token?", "Replace token": "Reemplazar token",
+    "Revoke the token?": "¿Revocar el token?", "Revoke token": "Revocar token",
+    "The Drive backup script stops working until it has the new one.":
+      "El script de copia de seguridad en Drive se detiene hasta que tenga el nuevo token.",
+    "The Drive backup stops until a new token is set.": "La copia en Drive se detiene hasta que se configure un nuevo token.",
+    "Token saved.": "Token guardado.", "Token revoked.": "Token revocado.",
+    "Last completed {when}.": "Última copia completada: {when}.",
+    "Token set {when}. No run has completed yet.": "Token configurado el {when}. Aún no se ha completado ninguna copia.",
+    "Not set up. Generate a token for the Google Apps Script in gas/.":
+      "Sin configurar. Genere un token para Google Apps Script en gas/.",
+    "A token made before tokens were shown is in use. Generate or save a new one to see it.":
+      "Se usa un token creado antes de que se mostraran los tokens. Genere o guarde uno nuevo para verlo.",
+    "Export": "Exportar", "Download SQL export": "Descargar exportación SQL",
+    "Download database file": "Descargar archivo de base de datos",
+    "All records, without document files. The SQL export can be restored here; the database file opens in any SQLite tool.":
+      "Todos los registros, sin los archivos de documentos. Puede restaurar la exportación SQL aquí o abrir el archivo de base de datos con cualquier herramienta de SQLite.",
+    "Preparing database export…": "Preparando la exportación de la base de datos…",
+    "Database export downloaded.": "Exportación de la base de datos descargada.",
+    "Replace the database": "Reemplazar la base de datos", "Restore from an export": "Restaurar una exportación",
+    "Restoring an export replaces every record. The current database is saved to the backups directory first.":
+      "Restaurar una exportación reemplaza todos los registros. Primero se guarda la base de datos actual en la carpeta de copias de seguridad.",
+    "Database export": "Exportación de la base de datos", "Validate export": "Validar exportación",
+    "This export will replace the current database": "Esta exportación reemplazará la base de datos actual",
+    "Stop other work first. The current database is saved to the backups directory.":
+      "Detenga las demás tareas primero. La base de datos actual se guarda en la carpeta de copias de seguridad.",
+    "Type the following:": "Escriba lo siguiente:", "Activate imported database": "Activar la base de datos importada",
+    "Validating database, ledger, documents, and reports…": "Validando la base de datos, el libro mayor, los documentos y los reportes…",
+    "Active transactions": "Transacciones activas", "Transaction dates": "Fechas de transacciones",
+    "Vouchers": "Vales", "Database version": "Versión de la base de datos",
+    "The export is valid.": "La exportación es válida.",
+    "Replace the current database?": "¿Reemplazar la base de datos actual?", "Replace database": "Reemplazar base de datos",
+    "The validated import becomes the database. The current one is saved to the backups directory.":
+      "Se usará la base de datos importada y validada. La actual se guardará en la carpeta de copias de seguridad.",
+    "Activating imported database…": "Activando la base de datos importada…",
+    "Database activated. Previous database saved at {path}.": "Base de datos activada. La anterior se guardó en {path}.",
+    "Type REPLACE DATABASE to continue": "Escriba REPLACE DATABASE para continuar",
+    "Administrator password is incorrect": "La contraseña de administrador es incorrecta",
+    "Database export is larger than 64 MB": "La exportación de la base de datos supera los 64 MB",
+    "Choose a database export file": "Elija un archivo de exportación de la base de datos",
+
+    // Transactions, balances and ledger
+    "Record a donation": "Registrar donativo", "Transaction type": "Tipo de transacción",
+    "Pay a vendor now": "Pagar a un proveedor ahora",
+    "Give cash to someone who brings back receipts": "Entregar efectivo a alguien que traerá los recibos",
+    "Exchange USD for MXN": "Cambiar USD por MXN", "Move USD from the bank to the safe": "Pasar USD del banco a la caja",
+    "Amount authorized": "Monto autorizado", "USD exchanged": "USD cambiados", "USD received": "USD recibidos",
+    "Save and print voucher": "Guardar e imprimir vale", "Saved {id}. Opening printable form…": "Se guardó {id}. Abriendo formulario para imprimir…",
+    "Saved {id}. Opening transaction…": "Se guardó {id}. Abriendo transacción…",
+    "Record a cash donation": "Registrar donativo en efectivo", "Back to New transaction": "Volver a Nueva transacción",
+    "Date received": "Fecha de recepción", "Approved MXN per USD rate": "Tipo de cambio aprobado de MXN por USD",
+    "Needed because the safe holds no MXN with a USD value yet.": "Se requiere porque en la caja aún no hay MXN con un valor en USD.",
+    "Save donation": "Guardar donativo", "Donation saved.": "Donativo guardado.",
+    "Starting date": "Fecha inicial", "Starting USD": "USD iniciales", "Starting MXN": "MXN iniciales",
+    "The first day this ledger covers.": "El primer día de este libro mayor.",
+    "Historical MXN per USD rate": "Tipo de cambio histórico de MXN por USD",
+    "The rate at which the MXN on hand was valued.": "El tipo de cambio utilizado para valorar los MXN disponibles.",
+    "Save starting cash": "Guardar efectivo inicial", "Count the safe": "Contar el efectivo en caja",
+    "Counted USD": "USD contados", "Counted MXN": "MXN contados", "Compare": "Comparar",
+    "Save count": "Guardar conteo", "The count matches.": "El conteo coincide.",
+    "Compare again after changing the count.": "Vuelva a comparar después de cambiar el conteo.",
+    "Enter a positive MXN per USD rate.": "Capture un tipo de cambio positivo en MXN por USD.",
+    "USD value": "Valor en USD", "{count} open · {total} total": "{count} abiertas · {total} en total",
+    "Safe plus signouts: USD {usd} · MXN {mxn}.": "Caja más entregas: USD {usd} · MXN {mxn}.",
+    "1 open signout worth USD {value}.": "1 entrega abierta por USD {value}.",
+    "{count} open signouts worth USD {value}.": "{count} entregas abiertas por USD {value}.",
+    "Exports and reports": "Exportaciones y reportes", "No starting cash yet": "Aún no hay efectivo inicial",
+    "Set starting cash": "Definir efectivo inicial", "Starting cash": "Efectivo inicial",
+    "Enter the cash on hand when this ledger begins.": "Capture el efectivo disponible al inicio de este libro mayor.",
+    "Ledger views": "Vistas del libro mayor", "All history": "Todo el historial", "Voided/replaced": "Anuladas/reemplazadas",
+    "Account": "Cuenta", "Adjustment": "Ajuste", "Donation": "Donativo", "All accounts": "Todas las cuentas",
+    "All types": "Todos los tipos", "Clear": "Borrar", "From → To": "Origen → Destino",
+    "Calculated USD": "USD calculados", "No matching transactions": "No hay transacciones coincidentes",
+    "Change or clear the filters.": "Cambie o borre los filtros.", "Capture receipt": "Capturar recibo",
+    "Attach count sheet": "Adjuntar hoja de conteo", "Attach receipt": "Adjuntar recibo",
+    "Cash account": "Cuenta de efectivo", "Cash moved from": "Efectivo transferido desde",
+    "Cash moved to": "Efectivo transferido a", "Change": "Cambiar", "Choose from inbox": "Elegir de la bandeja",
+    "Finish this transaction": "Completar esta transacción", "Loading transaction…": "Cargando transacción…",
+    "No documents attached.": "No hay documentos adjuntos.", "Reason for change": "Motivo del cambio",
+    "Save changes": "Guardar cambios", "Saved.": "Guardado.", "Unable to load": "No se pudo cargar",
+    "Change the starting cash?": "¿Cambiar el efectivo inicial?", "Every later transaction is recalculated.": "Se recalculan todas las transacciones posteriores.",
+    "Changing starting cash recalculates every later transaction, so reports already sent will no longer match.":
+      "Cambiar el efectivo inicial recalcula todas las transacciones posteriores. Los reportes ya enviados dejarán de coincidir.",
+    "Position among this day's transactions": "Posición entre las transacciones del día",
+    "Change only when this event happened before another one on the same day.":
+      "Cambie el orden solo si este evento ocurrió antes que otro del mismo día.",
+    "Void transaction #{id}?": "¿Anular la transacción #{id}?", "Transaction #{id}": "Transacción #{id}",
+    "Void payment": "Anular pago", "Void transaction": "Anular transacción",
+    "The transaction stays in history but no longer counts in balances or reports.":
+      "La transacción permanece en el historial, pero deja de contar en saldos y reportes.",
+    "It stays in history but no longer counts in balances or reports.":
+      "Permanece en el historial, pero deja de contar en saldos y reportes.",
+    "No class": "Sin clase", "Choose class code": "Elija código de clase",
+    "Incomplete": "Incompleto", "MXN per USD rate": "Tipo de cambio MXN por USD",
+    "Receipt total (USD)": "Total del recibo (USD)", "Receipt total (MXN)": "Total del recibo (MXN)",
+    "Voucher and Receipt": "Vale y recibo", "Voucher and receipt": "Vale y recibo",
+
+    // Reports and offline packages
+    "Bookkeeper report": "Reporte contable", "Bookkeeper report table": "Tabla del reporte contable",
+    "Working snapshot": "Copia de trabajo", "Ledger revision": "Revisión del libro mayor",
+    "Download with documents": "Descargar con documentos", "Format": "Formato", "Download": "Descargar",
+    "Report": "Reporte", "Cash ledger": "Libro de efectivo", "Fiscal year": "Año fiscal",
+    "All fiscal years": "Todos los años fiscales", "All fiscal years.": "Todos los años fiscales.",
+    "All years": "Todos los años", "FY{year} (current)": "FY{year} (actual)",
+    "FY{year}: {start} to {end}.": "FY{year}: del {start} al {end}.",
+    "From date": "Desde", "Through date": "Hasta", "Date range:": "Intervalo de fechas:",
+    "View report": "Ver reporte", "Includes transactions still awaiting review.": "Incluye transacciones pendientes de revisión.",
+    "Vendor, description, reference…": "Proveedor, descripción, referencia…",
+    "Category": "Categoría", "All categories": "Todas las categorías", "Class": "Clase", "All classes": "Todas las clases",
+    "Clear filters": "Borrar filtros", "No matching records. Change the period or clear the filters.":
+      "No hay registros coincidentes. Cambie el periodo o borre los filtros.",
+    "{count} of {total} records · {lines} allocation lines": "{count} de {total} registros · {lines} líneas de asignación",
+    "{count} allocation lines": "{count} líneas de asignación", "Net voucher total": "Total neto del vale",
+    "Missing PDF": "Falta el PDF", "Not attached": "Sin adjuntar", "No documents linked": "Sin documentos vinculados",
+    "Same purchase ↑": "Misma compra ↑", "USD value is unresolved": "Falta determinar el valor en USD",
+    "Payee/Vendor": "Beneficiario/Proveedor", "Calc USD": "USD calc.", "Activity": "Actividad",
+    "Opening balance": "Saldo inicial", "Cash signed out": "Efectivo entregado",
+    "Additional cash signed out": "Efectivo adicional entregado",
+    "The end date must follow the start date.": "La fecha final no puede ser anterior a la inicial.",
+    "Use YYYY-MM-DD dates.": "Use fechas en formato AAAA-MM-DD.",
+    "From": "De", "To": "A", "Safe Balance USD": "Saldo en caja USD", "Safe Balance MXN": "Saldo en caja MXN",
+    "Extract the whole ZIP before opening this report. PDF links open the included files. This snapshot works without a login or internet connection.":
+      "Extraiga todo el ZIP antes de abrir el reporte. Los enlaces a PDF abren los archivos incluidos. Esta copia funciona sin iniciar sesión ni conectarse a internet.",
+    "Downloaded.": "Descarga completada.", "1 purchase needs an account code": "1 compra necesita un código de cuenta",
+    "{count} purchases need an account code": "{count} compras necesitan un código de cuenta",
+    "1 MXN item needs a recorded USD value": "Falta registrar el valor en USD de 1 partida en MXN",
+    "{count} MXN items need a recorded USD value": "Falta registrar el valor en USD de {count} partidas en MXN",
+    "Review queue": "Pendientes de revisión", "Records to review": "Registros por revisar",
+    "Previous record": "Registro anterior", "Next record": "Registro siguiente",
+    "Close transaction workspace": "Cerrar transacción", "Close documents": "Cerrar documentos",
+    "Selected document": "Documento seleccionado", "Open signouts": "Entregas abiertas",
+    "Document navigation": "Navegación de documentos", "Previous document": "Documento anterior",
+    "Next document": "Documento siguiente", "Transaction actions": "Acciones de transacción",
+    "Loading item…": "Cargando registro…", "Loading records…": "Cargando registros…",
+    "Unable to open record": "No se pudo abrir el registro", "Review could not load": "No se pudo cargar la revisión",
+    "Discard this entry?": "¿Descartar esta entrada?", "Discard": "Descartar",
+    "Discard unsaved changes?": "¿Descartar cambios sin guardar?",
+    "The unfinished entry will be lost.": "Se perderá la entrada sin terminar.",
+    "Your edits to this record have not been saved.": "Sus cambios en este registro no se han guardado.",
+    "Delete this document?": "¿Eliminar este documento?", "Delete {name}": "Eliminar {name}",
+    "{name} will be removed from the inbox.": "Se eliminará {name} de la bandeja.",
+    "{name} deleted from the review queue.": "Se eliminó {name} de los pendientes de revisión.",
+    "{name} removed.": "Se quitó {name}.", "Receipt {number}": "Recibo {number}",
+    "From inbox…": "De la bandeja…", "Upload…": "Subir…", "None yet": "Sin adjuntar",
+    "Add another receipt": "Agregar otro recibo", "Remove {name}": "Quitar {name}",
+    "Preview {label}: {name}": "Vista previa de {label}: {name}",
+    "Attach {name}": "Adjuntar {name}", "Upload {name}": "Subir {name}",
+    "Choose {name} from inbox": "Elegir {name} de la bandeja",
+    "receipt": "recibo", "voucher": "vale", "addendum": "anexo", "count sheet": "hoja de conteo",
+    "withdrawal receipt": "recibo de retiro", "exchange receipt": "recibo de cambio",
+    "Signed count sheet": "Hoja de conteo firmada", "Withdrawal receipt": "Recibo de retiro",
+    "Exchange receipt": "Recibo de cambio", "Signed voucher": "Vale firmado",
+    "Signed addendum": "Anexo firmado", "File voucher": "Archivar vale", "File addendum": "Archivar anexo",
+    "Open expense report": "Abrir reporte de gastos", "Open in ledger": "Abrir en el libro mayor",
+    "Save purpose": "Guardar propósito", "Purpose saved.": "Propósito guardado.",
+    "Only if the vendor signed the acknowledgment.": "Solo si el proveedor firmó el acuse de recibo.",
+    "No account codes are available.": "No hay códigos de cuenta disponibles.",
+    "No class codes are available. Add one in Settings before completing this expense.":
+      "No hay códigos de clase disponibles. Agregue uno en Configuración antes de completar el gasto.",
+    "This voucher is already filed": "Este vale ya está archivado",
+    "Remove the saved voucher in Review first.": "Primero quite el vale guardado en Revisión.",
+    "The voucher and a separate receipt must be different documents.": "El vale y el recibo por separado deben ser documentos distintos.",
+    "That document is already staged here.": "Ya se seleccionó ese documento.",
+    "That document has already been filed.": "Ese documento ya se archivó.",
+    "Document processing… Please wait before attaching it.": "Procesando documento… Espere antes de adjuntarlo.",
+    "Wait for document processing to finish": "Espere a que se procese el documento",
+    "Document saved to the inbox and selected.": "Documento guardado en la bandeja y seleccionado.",
+    "Choose a document first.": "Primero elija un documento.",
+    "Unknown time": "Hora desconocida", "Bank → Safe": "Banco → Caja",
+    "Cash source": "Origen del efectivo", "MXN received": "MXN recibidos", "Transaction date": "Fecha de transacción",
+    "Create new currency exchange": "Crear nuevo cambio de moneda", "Create new bank withdrawal": "Crear nuevo retiro bancario",
+    "Create currency exchange": "Crear cambio de moneda", "Create bank withdrawal": "Crear retiro bancario",
+    "Exchange created.": "Cambio creado.", "Withdrawal created.": "Retiro creado.",
+    "USD exchanged for MXN from the selected cash account.": "USD de la cuenta seleccionada cambiados por MXN.",
+    "USD moved from the bank to the safe.": "USD transferidos del banco a la caja.",
+    "Attach the signed count sheet before saving.": "Adjunte la hoja de conteo firmada antes de guardar.",
+    "Attach the withdrawal receipt before saving.": "Adjunte el recibo de retiro antes de guardar.",
+    "Attach the exchange receipt before saving.": "Adjunte el recibo de cambio antes de guardar.",
+    "Count sheet Txn-{id} filed.": "Hoja de conteo Txn-{id} archivada.",
+    "Exchange {id} receipt attached.": "Recibo del cambio {id} adjuntado.",
+    "Withdrawal {id} receipt attached.": "Recibo del retiro {id} adjuntado.",
+    "{id} voucher filed.": "Vale {id} archivado.", "{id} filed.": "{id} archivado.",
+    "Safe counted on {date}: {result}.": "Conteo de caja del {date}: {result}.",
+    "difference {amount}": "diferencia de {amount}", "matched the records": "cuadra con los registros",
+    "USD {usd} withdrawn from the bank on {date}.": "Se retiraron USD {usd} del banco el {date}.",
+    "USD {usd} exchanged for MXN {mxn} from {account} on {date}.":
+      "Se cambiaron USD {usd} por MXN {mxn} de {account} el {date}.",
+    "Matched; check the document and signatures before filing": "Coincidencia; revise el documento y las firmas antes de archivarlo",
+    "No voucher QR found; choose a record manually": "No se encontró un QR de vale; elija un registro manualmente",
+    "Multiple voucher IDs found; review manually": "Se encontraron varios vales; revise el documento manualmente",
+    "Voucher ID not found; review manually": "No se encontró el vale; revise el documento manualmente",
+    "This paper is already filed; review the additional scan": "Este documento ya se archivó; revise la copia adicional",
+    "Another scan is awaiting review for this paper": "Hay otra copia de este documento pendiente de revisión",
+    "This record is no longer active; review manually": "Este registro ya no está activo; revíselo manualmente",
+    "QR could not be read; document saved for manual review": "No se pudo leer el QR; documento guardado para revisión manual",
+    "QR reader was busy; document saved for manual review": "El lector QR estaba ocupado; documento guardado para revisión manual",
+    "QR reading timed out; document saved for manual review": "Se agotó el tiempo de lectura del QR; documento guardado para revisión manual",
+    "The selected document is no longer available in the inbox": "El documento seleccionado ya no está disponible en la bandeja",
+    "This scan is already attached to another row.": "Este escaneo ya está adjunto a otra fila.",
+    "Select each document only once": "Seleccione cada documento una sola vez",
+    "Confirm the vendor acknowledgment with the checkbox": "Marque la casilla para confirmar que el proveedor firmó el acuse",
+    "Enter a positive USD or MXN amount": "Capture un monto positivo en USD o MXN",
+    "Select an active account code": "Seleccione un código de cuenta activo",
+    "Select an active class code": "Seleccione un código de clase activo",
+    "Select an active expense account": "Seleccione una cuenta de gastos activa",
+    "Select an active class": "Seleccione una clase activa",
+    "The signed voucher is filed; its purpose is locked.": "El vale firmado está archivado; no se puede cambiar el propósito.",
+    "The voucher paid {amount}. The lines must add up to it.": "Se pagaron {amount} con el vale. Las líneas deben sumar ese monto.",
+    "Enter {currency} only as negative change.": "Capture {currency} solo como cambio recibido, con signo negativo.",
+    "File current signed settlement paperwork before approval": "Archive los anexos de cierre firmados vigentes antes de aprobar",
+    "The signed voucher is filed; its amount is locked.": "El vale firmado está archivado; no se puede cambiar el monto.",
+    "choose the class and account codes": "elija los códigos de clase y cuenta",
+    "Replace unavailable receipt": "Reemplace el recibo no disponible",
+    "Cash actions": "Movimientos de efectivo",
+    "Cash balances.": "El efectivo cuadra.",
+    "Before submitting": "Antes de enviar",
+    "Before approval": "Antes de aprobar",
+    "Ready to submit": "Listo para enviar",
+    "Ready to approve": "Listo para aprobar",
+    "Accounting codes (optional)": "Códigos contables (opcionales)",
+    "Return to inbox": "Devolver a la bandeja",
+    "Split payment": "Dividir pago",
+    "Complete & next": "Completar y continuar",
+    "Complete purchase details": "Complete los datos de la compra",
+    "Enter the date": "Capture la fecha",
+    "Enter the amount": "Capture el monto",
+    "Enter the description": "Capture la descripción",
+    "Enter the receipt total": "Capture el total del recibo",
+    "Check split amounts": "Revise los montos de la división",
+    "Attach receipt or explain": "Adjunte el recibo o explique por qué falta",
+    "File signed voucher": "Archive el vale firmado",
+    "File signed addendum": "Archive el anexo firmado",
+    "File exchange receipt": "Archive el recibo de cambio",
+    "Prepare settlement paper": "Prepare el anexo de cierre",
+    "Update settlement paper": "Actualice el anexo de cierre",
     "Missing receipt": "Falta el recibo",
     "Jump to end": "Ir al final",
     "Showing {first}–{last} of {total}": "Mostrando {first}–{last} de {total}",
@@ -34,14 +386,14 @@
     "Order on this date": "Orden en esta fecha",
     "From account": "Cuenta de origen",
     "To account": "Cuenta de destino",
-    "USD amount": "Importe en USD",
-    "MXN amount": "Importe en MXN",
-    "Receipt amount (USD)": "Importe del recibo (USD)",
-    "Receipt amount (MXN)": "Importe del recibo (MXN)",
+    "USD amount": "Monto en USD",
+    "MXN amount": "Monto en MXN",
+    "Receipt amount (USD)": "Monto del recibo (USD)",
+    "Receipt amount (MXN)": "Monto del recibo (MXN)",
     "Exchange rate": "Tipo de cambio",
     "Edit recipient": "Editar destinatario",
     "Recipient": "Destinatario",
-    "Enter a recipient name of at most 60 characters on one line.": "Ingrese un nombre de destinatario de hasta 60 caracteres en una línea.",
+    "Enter a recipient name of at most 60 characters on one line.": "Capture un nombre de destinatario de hasta 60 caracteres en una línea.",
     "Description": "Descripción",
     "Project": "Proyecto",
     "Notes": "Notas",
@@ -51,8 +403,8 @@
     "Edit": "Editar",
     "Delete": "Eliminar",
     "Login required": "Inicie sesión",
-    "Enter an approver name of at most 60 characters on one line.": "Ingrese un nombre de aprobador de hasta 60 caracteres en una línea.",
-    "Enter a password of at most 1024 characters, without line breaks or surrounding whitespace.": "Ingrese una contraseña de hasta 1024 caracteres, sin saltos de línea ni espacios al principio o al final.",
+    "Enter an approver name of at most 60 characters on one line.": "Capture un nombre de aprobador de hasta 60 caracteres en una línea.",
+    "Enter a password of at most 1024 characters, without line breaks or surrounding whitespace.": "Capture una contraseña de hasta 1024 caracteres, sin saltos de línea ni espacios al principio o al final.",
     "Administrators": "Administradores",
     "Name": "Nombre",
     "New password": "Nueva contraseña",
@@ -76,7 +428,7 @@
     "Remaining": "Restante",
     "Reimbursement due": "Reembolso pendiente",
     "Approve report": "Aprobar reporte",
-    "Submit the expense report before settling it": "Envíe el reporte de gastos antes de liquidarlo",
+    "Submit the expense report before settling it": "Envíe el reporte de gastos antes de hacer el cierre",
     "Total": "Total",
     "Back to purchase log": "Volver al registro de compras",
     "Purchase {number}": "Compra {number}",
@@ -145,8 +497,8 @@
     "Add row": "Agregar fila",
     "How to complete this report": "Cómo completar este reporte",
     "Add each purchase": "Agregue cada compra",
-    "Select “Add a receipt or purchase”. Use one row per receipt.":
-      "Seleccione «Agregar recibo o compra». Use una fila por recibo.",
+    "Select “Add purchase”. Use one row per receipt.":
+      "Seleccione «Agregar compra». Use una fila por recibo.",
     "Fill in the row": "Complete la fila",
     "Attach photos or files and enter the date, vendor, what you bought, and amount. Select “Done”. Changes save automatically.":
       "Adjunte fotos o archivos y capture la fecha, el proveedor, qué compró y el monto. Seleccione «Listo». Los cambios se guardan automáticamente.",
@@ -197,7 +549,6 @@
     "No cash activity yet.": "Aún no hay movimientos de efectivo.",
     "Originally received": "Efectivo recibido inicialmente",
     "Additional cash received": "Efectivo adicional recibido",
-    "Cash returned": "Efectivo devuelto",
     "Open full size": "Abrir en tamaño completo",
     "Close": "Cerrar",
 
@@ -241,6 +592,7 @@
     "Vendor": "Proveedor",
     "Expense description": "Descripción del gasto",
     "Overall receipt description": "Descripción general del recibo",
+    "Overall payment description": "Descripción general del pago",
     "Note": "Nota",
     "Use a negative amount for change received.": "Use un monto negativo para el cambio recibido.",
     "Receipt total ({currency})": "Total del recibo ({currency})",
@@ -257,7 +609,7 @@
     "Processing scan…": "Procesando escaneo…",
     "Uploading scan…": "Subiendo escaneo…",
     "Replacing scan…": "Reemplazando escaneo…",
-    "This voucher scan changed. Reload and try again.": "El escaneo de este vale cambió. Recarga e intenta de nuevo.",
+    "This voucher scan changed. Reload and try again.": "El escaneo de este vale cambió. Vuelva a cargar la página e intente de nuevo.",
     "This document is already selected elsewhere.": "Este documento ya está seleccionado en otro lugar.",
     "Active voucher not found": "No se encontró un vale activo",
     "Cancel": "Cancelar",
@@ -284,6 +636,8 @@
     "Enter amounts with at most two decimal places.": "Capture montos con un máximo de dos decimales.",
     "The last save may have gone through. Reload the page before changing it.":
       "Es posible que el último guardado se haya registrado. Recargue la página antes de cambiarlo.",
+    "Expected a revision for each selected row": "Falta la versión de una de las filas seleccionadas",
+    "This row was deleted on another screen. Reload the page.": "Esta fila se eliminó en otra pantalla. Vuelva a cargar la página.",
     "This row changed on another screen. Your edits are unsaved; reload before editing again.":
       "Esta fila cambió en otra pantalla. Sus cambios no están guardados; recargue antes de volver a editar.",
 
@@ -377,7 +731,7 @@
     "Cash rounding must be in the recipient's favor": "El redondeo de efectivo debe favorecer al destinatario",
     "Change cash rounding through the cash settlement panel": "Cambie el redondeo de efectivo en el panel de cierre de efectivo",
     "Use calculated approval to link the signed rounding addendum": "Use la aprobación calculada para vincular el anexo de redondeo firmado",
-    "file the signed settlement addendum": "archive el anexo de liquidación firmado",
+    "file the signed settlement addendum": "archive el anexo de cierre firmado",
     "Complete the signed rounding addendum": "Complete el anexo de redondeo firmado",
     "Cash rounding applies to pesos only": "El redondeo de efectivo solo aplica a pesos",
     "Missing cash applies only when the cash returned is short":
@@ -385,11 +739,32 @@
     "The cash difference is too large for these receipts":
       "La diferencia de efectivo es demasiado grande para estos recibos",
     "The cash difference must be whole pesos": "La diferencia de efectivo debe ser en pesos enteros",
-    "There is no cash to settle": "No hay efectivo por liquidar",
+    "There is no cash to settle": "No hay efectivo pendiente de cierre",
     "Add peso receipts before rounding": "Agregue recibos en pesos antes de redondear",
     "Choose cash rounding or missing cash": "Elija redondeo de efectivo o efectivo faltante",
     "attach the receipt or the signed no-receipt statement": "adjunte el recibo o la declaración firmada sin comprobante",
     "This report already has its purchase log": "Este reporte ya tiene su registro de compras",
+    "Add at least one purchase to the purchase log": "Agregue al menos una compra al registro",
+    "Enter at most 100 purchases": "Capture un máximo de 100 compras",
+    "Enter a valid purchase date": "Capture una fecha de compra válida",
+    "Enter positive purchase amounts": "Capture montos de compra positivos",
+    "Purchase details are too long": "Los datos de la compra son demasiado largos",
+    "Choose an attached receipt": "Elija un recibo adjunto",
+    "No matched purchase log scan": "No hay un escaneo que coincida con el registro de compras",
+    "Enter a valid settlement date": "Capture una fecha de cierre válida",
+    "Generate current settlement paperwork first": "Primero genere los anexos de cierre vigentes",
+    "That document belongs to another report": "Ese documento pertenece a otro reporte",
+    "Purchase totals do not match the log": "Los totales de las compras no coinciden con el registro",
+    "Complete each purchase date, vendor and description": "Complete la fecha, el proveedor y la descripción de cada compra",
+    "Enter the amount spent for each purchase": "Capture el monto gastado en cada compra",
+    "Use Review to code an unfinished payment.": "Use Revisión para asignar los códigos de un pago pendiente.",
+    "Choose a fiscal year between 2000 and 2200.": "Elija un año fiscal entre 2000 y 2200.",
+    "Choose Expense report or Cash ledger.": "Elija Reporte de gastos o Libro de efectivo.",
+    "Attach each receipt only once": "Adjunte cada recibo una sola vez",
+    "The voucher and a receipt must be different documents": "El vale y el recibo deben ser documentos distintos",
+    "Review the payment allocations first": "Revise primero las asignaciones del pago",
+    "Purchase values cannot be negative": "Los valores de compra no pueden ser negativos",
+    "Completed expenses require a class code": "Los gastos completados requieren un código de clase",
     "enter the receipt date": "capture la fecha del recibo",
     "enter the amount spent": "capture el monto gastado",
     "describe what it was for": "describa para qué fue",
@@ -427,33 +802,59 @@
   const missing = new Set();
 
   function t(key, values = {}) {
-    if (language === "es" && !spanish[key] && /[a-z]{3}/.test(key)) missing.add(key);
-    const text = language === "es" ? (spanish[key] || key) : key;
+    const translated = language === "es" && Object.hasOwn(spanish, key);
+    if (language === "es" && !translated && /[a-z]{3}/.test(key)) missing.add(key);
+    const text = translated ? spanish[key] : key;
     return text.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
   }
 
-  function apply() {
-    document.documentElement.lang = language;
-    document.querySelectorAll("[data-i18n]").forEach(element => {
-      element.textContent = t(element.dataset.i18n);
+  // Translate marked labels in place. Never replace a form or translate user data.
+  function apply(root = document) {
+    if (root === document) document.documentElement.lang = language;
+    root.querySelectorAll("[data-i18n]").forEach(element => {
+      element.dataset.i18n ||= element.textContent.trim().replace(/\s+/g, " ");
+      element.textContent = t(element.dataset.i18n, element.dataset);
     });
-    document.querySelectorAll("[data-i18n-aria-label]").forEach(element => {
-      element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel));
-    });
-    document.querySelectorAll("[data-href-en][data-href-es]").forEach(element => {
+    for (const name of ["aria-label", "placeholder", "title"]) {
+      const attr = `data-i18n-${name}`;
+      root.querySelectorAll(`[${attr}]`).forEach(element => {
+        const label = element.getAttribute(attr) || element.getAttribute(name);
+        element.setAttribute(attr, label);
+        element.setAttribute(name, t(label));
+      });
+    }
+    root.querySelectorAll("[data-href-en][data-href-es]").forEach(element => {
       element.href = language === "es" ? element.dataset.hrefEs
         : element.dataset.hrefEn;
     });
-    document.querySelectorAll("[data-language]").forEach(button => {
+    root.querySelectorAll("[data-language]").forEach(button => {
       button.setAttribute("aria-pressed", String(button.dataset.language === language));
     });
   }
 
+  const tasks = {
+    bad_date: "Enter the date", bad_amount: "Enter the amount", purpose_required: "Enter the description",
+    codes_required: "Needs codes", bad_class_code: "Needs codes", bad_account_code: "Needs codes",
+    receipt_required: "Attach receipt or explain", receipt_total_required: "Enter the receipt total",
+    bad_split: "Check split amounts", split_mismatch: "Check split amounts", bad_document: "Replace unavailable receipt",
+    statement_required: "Attach signed statement", voucher: "File signed voucher",
+    addendum: "File signed addendum", prepared: "File signed addendum", exchange: "File exchange receipt",
+    calculated: "Prepare settlement paper", outdated: "Update settlement paper",
+  };
+  const task = code => t(tasks[code] || "Complete purchase details");
+
   function error(problem) {
     const message = problem?.message || "Request failed";
     if (language === "en") return message;
-    const row = message.match(/^Row (\d+): (.*)$/);
-    if (row && spanish[row[2]]) return `Fila ${row[1]}: ${spanish[row[2]]}`;
+    const row = message.match(/^(Row \d+|R\d+): (.*)$/);
+    if (row && spanish[row[2]]) return `${row[1].replace(/^Row /, "Fila ")}: ${spanish[row[2]]}`;
+    if (problem.fields?.reference && tasks[problem.code]) return `${problem.fields.reference}: ${task(problem.code)}`;
+    if (problem.code === "amount_changed") {
+      const paid = message.match(/^The voucher paid ((?:USD|MXN) [\d,.]+)/);
+      if (paid) return t("The voucher paid {amount}. The lines must add up to it.", { amount: paid[1] });
+      const change = message.match(/^The voucher paid no (USD|MXN)/);
+      if (change) return t("Enter {currency} only as negative change.", { currency: change[1] });
+    }
     if (spanish[message]) return spanish[message];
     const fallback = {
       csrf: "Your session expired. Reload the page and sign in again.",
@@ -473,7 +874,7 @@
     document.dispatchEvent(new CustomEvent("language-change"));
   });
 
-  global.cashI18n = { t, apply, error, missing, get language() { return language; } };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", apply);
+  global.cashI18n = { t, apply, error, task, missing, get language() { return language; } };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => apply());
   else apply();
 })(window);

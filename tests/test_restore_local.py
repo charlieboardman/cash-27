@@ -29,6 +29,7 @@ def restore_fixture(tmp_path: Path):
     (data / BACKUP).parent.mkdir(parents=True)
     (data / BACKUP).write_bytes(b"archive")
     shutil.copy2(PROJECT_ROOT / "restore-local.sh", checkout / "restore-local.sh")
+    shutil.copy2(PROJECT_ROOT / "deploy/runtime.sh", checkout / "deploy/runtime.sh")
     (config / "compose.env").write_text(
         f"CASH_DATA_ROOT={data}\nCASH_APP_IMAGE=localhost/cash-27:example\n")
     executable(deploy / "compose.sh", r'''#!/bin/bash

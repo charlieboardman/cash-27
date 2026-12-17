@@ -7,7 +7,7 @@ from pypdf import PdfWriter
 
 from cash.db import connect
 from cash.web.qr_capture import record_match
-from test_browser_workflows import expect, open_documents, signed_signout
+from browser_helpers import expect, open_documents, signed_signout
 
 
 def capture(page, name):
@@ -38,7 +38,7 @@ def test_review_attaches_settlement_from_suggestion_or_search(web, width, kind, 
     # Review is already open when another tab prepares the paperwork and the
     # scanner delivers its signed copy.
     page.goto("/review")
-    expect(page.locator("#queue-summary")).to_have_text("0 transactions to review")
+    expect(page.locator("#queue-summary")).to_have_text("1 expense report to review")
     post(f"/{vid}/api/settlement/prepare/{kind}", date="2026-09-04")
     report = page.request.get(f"/{vid}/api/report").json()["data"]
     paper = report["cash_rows"]["stages"][0]["paper_id"]
@@ -74,7 +74,7 @@ def test_review_attaches_settlement_from_suggestion_or_search(web, width, kind, 
     assert page.request.get("/api/ledger").json()["data"]["transactions"] == before
     page.reload()
     expect(page.locator("#inbox-count")).to_have_text("0")
-    expect(page.locator("#queue-summary")).to_have_text("0 transactions to review")
+    expect(page.locator("#queue-summary")).to_have_text("1 expense report to review")
     report = page.request.get(f"/{vid}/api/report").json()["data"]
     assert report["status"] == "submitted"
     assert report["cash_rows"]["stages"][0]["document_id"] == doc

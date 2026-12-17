@@ -4,30 +4,30 @@
 {% block main_class %}workspace-main{% endblock %}
 {% block body %}
 <header class="page-header">
-  <h1 class="page-title">New transaction</h1>
-  <a class="btn ghost" href="/donation">{{ icon('donation') }}Record a donation</a>
+  <h1 class="page-title" data-i18n>New transaction</h1>
+  <a class="btn ghost" href="/donation">{{ icon('donation') }}<span data-i18n>Record a donation</span></a>
 </header>
 
 <form id="prep" class="workflow-card" autocomplete="off">
   <fieldset class="type-picker">
-    <legend class="sr-only">Transaction type</legend>
+    <legend class="sr-only" data-i18n>Transaction type</legend>
     <label><input type="radio" name="type" value="direct_expense" checked>
-      <span>{{ icon('receipt') }}<span class="type-copy"><strong>Direct expense</strong><small>Pay a vendor now</small></span></span>
+      <span>{{ icon('receipt') }}<span class="type-copy"><strong data-i18n>Direct expense</strong><small data-i18n>Pay a vendor now</small></span></span>
     </label>
     <label><input type="radio" name="type" value="signout">
-      <span>{{ icon('user') }}<span class="type-copy"><strong>Signout</strong><small>Give cash to someone who brings back receipts</small></span></span>
+      <span>{{ icon('user') }}<span class="type-copy"><strong data-i18n>Signout</strong><small data-i18n>Give cash to someone who brings back receipts</small></span></span>
     </label>
     <label><input type="radio" name="type" value="exchange">
-      <span>{{ icon('exchange') }}<span class="type-copy"><strong>Currency exchange</strong><small>Exchange USD for MXN</small></span></span>
+      <span>{{ icon('exchange') }}<span class="type-copy"><strong data-i18n>Currency exchange</strong><small data-i18n>Exchange USD for MXN</small></span></span>
     </label>
     <label><input type="radio" name="type" value="withdrawal">
-      <span>{{ icon('landmark') }}<span class="type-copy"><strong>Bank withdrawal</strong><small>Move USD from the bank to the safe</small></span></span>
+      <span>{{ icon('landmark') }}<span class="type-copy"><strong data-i18n>Bank withdrawal</strong><small data-i18n>Move USD from the bank to the safe</small></span></span>
     </label>
   </fieldset>
 
   <section class="workflow-section" id="common-fields">
     <div class="form-grid two">
-      <label><span>Date</span><input type="date" name="date" required></label>
+      <label><span data-i18n>Date</span><input type="date" name="date" required></label>
     </div>
   </section>
 
@@ -35,14 +35,14 @@
     <div class="form-grid two">
       <label><span id="recipient-label">Vendor</span>
         <input name="recipient" maxlength="60" required></label>
-      <label><span>Purpose</span><input name="purpose" maxlength="100" required></label>
-      <label><span>Approver name</span><input name="approver_name" readonly maxlength="60" value="{{ default_approver_name }}">
-        <small>Default set in <a href="/settings" target="_blank" rel="noopener">Settings</a>.</small></label>
+      <label><span data-i18n>Purpose</span><input name="purpose" maxlength="100" required></label>
+      <label><span data-i18n>Approver name</span><input name="approver_name" readonly maxlength="60" value="{{ default_approver_name }}">
+        </label>
     </div>
   </section>
 
   <section class="workflow-section" id="simple-amount-fields">
-    <h2>Amount authorized</h2>
+    <h2 data-i18n>Amount authorized</h2>
     <div class="form-grid two">
       <label><span>USD</span><input name="usd" inputmode="decimal" placeholder="0"></label>
       <label><span>MXN</span><input name="mxn" inputmode="decimal" placeholder="0"></label>
@@ -51,35 +51,35 @@
 
   <section class="workflow-section" id="exchange-fields" hidden>
     <div class="form-grid two">
-      <label><span>Cash account</span><select name="source_account">
+      <label><span data-i18n>Cash account</span><select name="source_account">
         {% for account in cash_accounts %}
         <option value="{{ account.account_id }}"{% if account.account_id == "SAFE" %} selected{% endif %}>{{ account.name }} ({{ account.account_id }})</option>
         {% endfor %}
       </select></label>
       <span aria-hidden="true"></span>
-      <label><span>USD exchanged</span><input name="exchange_usd"
+      <label><span data-i18n>USD exchanged</span><input name="exchange_usd"
         inputmode="decimal"></label>
-      <label><span>MXN received</span><input name="exchange_mxn"
+      <label><span data-i18n>MXN received</span><input name="exchange_mxn"
         inputmode="decimal"></label>
     </div>
   </section>
 
   <section class="workflow-section" id="withdrawal-fields" hidden>
     <div class="form-grid two">
-      <label><span>USD received</span><input name="withdrawal_usd"
+      <label><span data-i18n>USD received</span><input name="withdrawal_usd"
         inputmode="decimal"></label>
     </div>
   </section>
 
   <section class="workflow-section" id="notes-fields">
-    <label><span>Notes</span><textarea name="notes" rows="2" maxlength="200"></textarea></label>
+    <label><span data-i18n>Notes</span><textarea name="notes" rows="2" maxlength="200"></textarea></label>
   </section>
 
   <footer class="workflow-actions">
     <output id="status" role="status"></output>
     <div class="workflow-action-buttons">
-      <button type="submit" class="btn primary" id="prep-save" value="save">{{ icon('save') }}Save</button>
-      <button type="submit" class="btn" id="prep-submit" value="print">{{ icon('printer') }}Save and print voucher</button>
+      <button type="submit" class="btn primary" id="prep-save" value="save">{{ icon('save') }}<span data-i18n>Save</span></button>
+      <button type="submit" class="btn" id="prep-submit" value="print">{{ icon('printer') }}<span data-i18n>Save and print voucher</span></button>
     </div>
   </footer>
 </form>

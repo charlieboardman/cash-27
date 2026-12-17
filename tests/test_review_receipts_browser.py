@@ -5,7 +5,7 @@ import io
 import pytest
 from pypdf import PdfWriter
 
-from test_browser_workflows import (async_web, choose_from_inbox, expect,
+from browser_helpers import (async_web, choose_from_inbox, expect,
                                    prepare, upload)
 
 
@@ -191,9 +191,9 @@ def test_edit_during_receipt_save_remains_unsaved_until_explicit_save(web):
     route.fulfill(response=response)
     expect(page.get_by_role("button", name="Save progress", exact=True)).to_be_enabled()
     expect(project).to_have_value("Newer edit")
-    expect(page.locator("#direct-expense-form .form-status")).to_be_empty()
+    expect(page.locator("#direct-expense-form .form-status")).to_have_text("Receipts saved. Coding unsaved.")
     assert detail(page, vid)["review_draft"]["rows"][0]["project"] == ""
-    assert page.evaluate("state.dirty")
+    assert page.evaluate("!window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
     page.unroute(endpoint)
     page.get_by_role("button", name="Save progress", exact=True).click()
     expect(page.locator("#direct-expense-form .form-status")).to_contain_text("Progress saved")
@@ -214,10 +214,13 @@ def test_receipt_upload_saves_when_processing_finishes(async_web, monkeypatch):
     page.locator('#direct-expense-form [name="project"]').fill("Keep while processing")
     monkeypatch.setattr(qr_capture, "recognize", lambda *_: {"status": "no_code", "ids": []})
     assert process_next(artifacts / "data")
-    saved(page)
+    expect(page.locator("#direct-expense-form .form-status")).to_have_text("Receipts saved. Coding unsaved.")
     expect(page.locator("#detail .document-processing")).to_have_count(0)
     expect(page.locator("#inbox-count")).to_have_text("0")
+    assert detail(page, vid)["review_draft"]["rows"][0]["project"] == ""
     receipt = detail(page, vid)["documents"][0]
+    page.get_by_role("button", name="Save progress", exact=True).click()
+    expect(page.locator("#direct-expense-form .form-status")).to_contain_text("Progress saved")
     reload_without_warning(page)
     expect(page.locator(".staged-receipt .doc-name")).to_have_text(receipt["display_name"])
     expect(page.locator(".staged-receipt .doc-open")).to_have_attribute(
@@ -256,7 +259,7 @@ def test_multiple_receipts_wait_for_the_previous_save(web):
     # Completing review uses the version returned by the last attachment save.
     page.locator('#direct-expense-form [name="class_code"]').select_option("7.5")
     page.locator('#direct-expense-form [name="expense_account"]').select_option("1000")
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#review-drawer")).to_be_hidden()
     assert detail(page, vid)["voucher"]["status"] == "complete"
     assert detail(page, vid)["review_draft"] is None

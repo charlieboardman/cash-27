@@ -67,6 +67,8 @@ logging out clears the device's session. You may need to log in once in the
 installed app if it has separate browser storage. Existing temporary sessions
 become remembered only after logging in again with the option checked.
 
+Choose **English** or **Español** at login or in the app. The browser remembers
+your choice. The offline bookkeeper report has the same language controls.
 Cash-27 follows the device's light or dark setting. Printed forms and the
 bookkeeper report stay light.
 
@@ -80,7 +82,7 @@ connection is required for all application work.
   balances, and unattached inbox documents. Its quick actions open the existing
   transaction, capture, safe-count, and review workspaces. The navigation's
   **Search** (or `/`) finds transactions and documents; phone navigation keeps
-  Overview, Review, Capture, Cash, and More within thumb reach.
+  Overview, Review, Capture, Balances, and More within thumb reach.
 - **New transaction** records a direct expense, signout, currency exchange, or
   bank withdrawal immediately. Direct expenses and signouts produce printable
   vouchers showing the USD/MXN authorized for the purpose, with one large Notes
@@ -102,58 +104,65 @@ connection is required for all application work.
   form stays one page (see `cash/paper.py`). QR orientation corrects sideways or
   upside-down pages; ordinary receipts rotate only when four model views agree
   with scores of at least 0.90. Uncertain scans stay unchanged for manual review.
-- **Review** separates unfinished ledger transactions from submitted expense
-  reports, which open on their own page. The queue and selected transaction's
+- **Review** counts unfinished transactions and submitted expense reports
+  separately. When only reports are waiting, they open first. Search by reference,
+  person, purpose, USD or MXN. Completed direct payments missing receipts also
+  appear here, once per voucher. The queue and selected transaction's
   workspace occupy the right column, with a persistent document pane alongside
   them on desktop. The inline viewer provides page navigation, zoom, and
-  fit-to-width without the browser PDF toolbar. Need filters, Previous/Next buttons, and `J`/`K`
-  record navigation complement the existing search (`f`). On a phone, the table,
-  workspace, and document picker become separate full-screen layers. A direct expense starts as one payment: the voucher's amount, coded in place
-  on the row the voucher recorded. It needs the signed voucher; select **Also
-  file as a receipt** when the vendor signed its acknowledgment, and attach any
-  number of separate receipts, numbered R1, R2, and so on. The original amount cannot
-  change; the only addition is change received in a currency the voucher did
-  not pay (a negative amount with its **Receipt total**). After completion,
+  fit-to-width. Press `F` to search or `J`/`K` to move between records.
+  On a phone, the table, workspace, and document picker open separately.
+- A **direct expense** starts as one payment. Code the original payment in
+  Review. It needs the signed voucher. Select **Also file as a receipt**
+  when the vendor signed its acknowledgment, and attach any
+  number of separate receipts, numbered R1, R2, and so on. Coding keeps the
+  recorded amount. Enter change in a currency the voucher did not pay as a
+  negative amount with its **Receipt total**. Before filing a signed voucher,
+  **Correct payment** opens the Ledger edit with a reason and history. After completion,
   **Add addendum** records an additional vendor payment or a refund under the
   same voucher. Each is a separate dated movement using the original coding;
   refunds select the payment they reverse and cannot exceed its remaining amount.
   Receipts are shared by the whole voucher family, and the bookkeeper report
-  groups its payment rows with a net voucher subtotal. **Split receipt**
+  groups its payment rows with a net voucher subtotal. **Split payment**
   divides the payment into parts with their own codes, and an optional
   **Project** suggests past entries.
-  Print controls sit above the drawer's
-  document attachments; save/file controls sit below its editing fields.
-  New account and class selections start blank. **Save progress** remembers
-  the rows before paperwork is available, leaving the expense
-  open; **Save & review next** still requires the codes and documents to complete it.
-  Exchanges and bank withdrawals remain incomplete until a receipt is attached.
+  **Save progress** keeps coding and notes even before paperwork is available.
+  **Complete & next** requires the codes and signed voucher.
+- Exchanges and bank withdrawals remain incomplete until a receipt is attached.
   Use **Attach receipt** in the ledger or open the transaction in Review to choose
   an inbox document or upload one. Filing the receipt never records cash again.
-  An open record lists its documents first, one line each: click a document to
-  preview it in the inbox panel. A missing document offers **Attach**, then
+- An open record lists its **documents** first. Click a document to preview it
+  in the inbox panel. A missing document offers **Attach**, then
   **From inbox…** (click a document to attach it) or **Upload…**; a file or
-  inbox card can also be dropped on its line. Removing one can be undone.
-  Adding or removing a direct-expense receipt saves the unfinished expense
-  immediately. Attached receipts leave the inbox and survive a refresh; removing
+  inbox card can also be dropped on its line.
+  Adding or removing a direct-expense receipt automatically saves the document
+  selections. Use **Save progress** to keep coding or note edits.
+  Attached receipts leave the inbox and survive a refresh; removing
   one returns it to the inbox, and **Undo** restores the attachment. Completing
   review files the documents. Attachments selected in a transaction workspace
   are staged until the record is saved, including signed addenda, which are
-  filed with **File addendum**. The inbox
-  shows thumbnails and opens a preview with Back, previous/next, and Open full
-  size. From a preview, **Attach to an existing transaction…** finds a
+  filed with **File addendum**.
+- The **Document inbox** shows thumbnails and opens a preview with **Back to
+  documents**, previous/next, and **Open original**. From a preview,
+  **Attach to an existing transaction…** finds a
   transaction awaiting paperwork by date, amount, person, or record and attaches
   the document there (a direct expense takes it as its voucher or as a receipt).
-  A suggested match becomes **Attach to Txn-…**, with **Choose another
-  transaction…** to search instead. Prepared return and reimbursement addenda
+  A suggested match names the record, for example **Attach to FY27-0042**.
+  Use **Choose another transaction…** to search instead. Prepared return and reimbursement addenda
   are also available through the QR suggestion and search before report approval.
   Attaching their signed scans saves them to the report and removes them from
   the inbox; approval still records the cash settlement.
   **Add receipt to open signout…** lets you search by person, purpose, or
-  signout number. **Add row** attaches the scan to a new draft expense row
-  and opens it for editing.
+  signout number. **Add purchase** attaches the scan to a new draft expense row
+  and opens it for editing. For a mistaken assignment, open the unapproved row
+  as an administrator and choose **Return to inbox**. This keeps the row and
+  its number, and removes the signout's access to that scan.
   A **Create a new transaction** group offers
   **Bank withdrawal** and **Currency exchange**. Delete is in the
-  preview's **•••** menu. Capture links each inbox document to this preview.
+  preview's **•••** menu. Overview, Search and Capture open an inbox scan
+  in Review, or on its expense report for report-specific QR paperwork. A
+  suggested voucher stays in the inbox until you choose it, even when a
+  separate receipt saves automatically.
   The open record and tab stay in the page address, so reloading or sharing
   the link returns to them.
 - A signout's expense report lives at `/FY##-NNNN`, one page for the recipient
@@ -162,9 +171,10 @@ connection is required for all application work.
   English or Español (a toggle at the top, remembered per browser). The link
   works in any letter case; `/fy27-0001` opens `/FY27-0001`. Blank amounts anywhere in
   the app mean zero.
-- The report is a list of rows. Recipients see a short completion guide and
-  **Add a receipt or purchase**; administrators use **Add row**. Each row opens
-  in place and saves itself as you type. A receipt row has an optional receipt (photos
+- Recipients see a short completion guide. Both roles use **Add purchase**;
+  administrators also have **Cash actions** for advances and returns. Each row
+  opens in a side panel and saves as you type. Deleting a row requires confirmation.
+  Removing just its receipt offers **Undo**. A receipt row has an optional receipt (photos
   or PDFs, with pages that can be added or replaced), date, vendor, purpose,
   signed USD and MXN (negative means change received), and class and account
   codes. **Receipt total** appears only when USD and MXN have opposite signs,
@@ -176,23 +186,24 @@ connection is required for all application work.
   from the row for the recipient and/or the administrator to sign, and
   **Attach signed statement** files it in the receipt's place. **Print missing
   statements** prints one page per row still needing one. A scanned statement's
-  QR code suggests it on its row. Purchases without receipts can instead go
-  on one **purchase log** per signout (**Print purchase log**, code
-  `FY27-0042-log`): all its sheets are filed as one PDF on one row for the
-  total, before approval. Tick rows, or **Select all**,
-  to set class and account codes on many rows at once. Recipients may code
-  their rows; the administrator can change the codes.
+  QR code suggests it on its row. For several purchases without receipts,
+  choose **Log purchases with lost receipts**, enter the purchases and select
+  **Print purchase log**. Each signout has one log (`FY27-0042-log`).
+  Attach all signed sheets as one PDF before approval.
+- Tick rows, or **Select all**, to set class and account
+  codes on many rows at once. Codes are optional for recipients. If someone
+  else changes a selected row, reload and review the selection before applying
+  codes again.
 - **Submit report** checks every row and locks the report for the recipient
   until they reopen it or the administrator requests corrections, optionally
-  with notes on individual rows. A cash return or reimbursement row is needed
-  only when the receipts do not already balance to zero. Its signed addendum
-  completes that row and brings **Remaining** to zero, which enables **Approve
-  report**; approval still requires an explicit administrator action. Approval
-  posts every row to the ledger, including the cash settlement.
+  with notes on individual rows. **Before submitting** and **Before approval**
+  link to outstanding work by receipt or paper number. Preparing a return or
+  reimbursement counts it toward **Remaining**. A zero balance can still need
+  signed paperwork, codes, or receipt review.
   Posted vouchers, receipts, and addenda appear by date and the ledger's saved
   same-day sequence.
-- **Approve** (administrator) posts every new receipt row to the ledger in one
-  command and accepts the declarations. Until then a report is a working draft
+- **Approve** (administrator) posts receipts and settles cash in one command.
+  Until then a report is a working draft
   in `expense_report_drafts` (migration `0015`), one JSON document per signout
   whose `format` number lets its shape change without further migrations.
   Each receipt row gets its receipt number (FY27-0042-R3) when first saved, and
@@ -205,18 +216,14 @@ connection is required for all application work.
   takes the next receipt number, and the statement stays on record.
   Reports started
   before `0015` open from their earlier records, which are left unchanged.
-- **Settlement** (administrator, after approval) proposes the declared return
-  and reimbursement. The admin reviews any inferred USD-to-MXN exchange and
-  confirms cash actually received or paid. The approver may add a note;
-  unexplained arithmetic differences still block settlement. For $20 issued,
-  MXN 400 spent and MXN 100 returned, the implied rate is 25 MXN/USD: $16 of
-  expense and $4 returned. Confirmation atomically records reimbursement, exchange, and return
-  as needed, and provides the resulting addenda for printing and signing. Only
+- **Settlement** starts at review. Prepare and file any required return and
+  reimbursement papers before approving. Changes to the underlying receipts
+  can make a prepared paper outdated. The administrator reviews any implied
+  USD-to-MXN exchange, confirms the cash handoff and can add a note. Only
   addenda that give the recipient additional cash ask for the recipient's
   signature; reimbursement and cash-return addenda are signed by the approver.
   Completion is automatic after all signed paperwork is filed and cash and
-  basis reconcile. Later changes to the report or its cash invalidate the
-  confirmation.
+  basis reconcile. A coding correction alone does not reopen a settled signout.
 - **Ledger** is the correctable authoritative history. Active, Needs attention,
   All history, and Voided/replaced views combine with broad search, existing
   filters, 25-row pages, and transaction links that preserve the current view.
@@ -239,10 +246,10 @@ connection is required for all application work.
 - On first login to a new database, **Set starting cash** records the one
   genuine opening balance. It remains editable from Ledger with a warning and
   full-history replay; it is not combined with recurring donations.
-- **Reports** offers an **Export type** selector, **Format** (XLSX or CSV), and a
-  **Fiscal year** list: every year from the first transaction to the current
-  one, plus **All years**. The current year, taken from the device's date, is
-  selected first. Ledger links there through **Exports and reports**.
+- **Reports** combines the bookkeeper table, raw **Download** (XLSX or CSV)
+  and **Download with documents**. Choose a report, fiscal year or **All years**,
+  and optional inclusive dates. **View report** applies the period to the table.
+  Search, category, class and sorting affect only the visible table.
   Expense reports contain only active expense allocations, including negative
   adjustments, with accounting codes and calculated USD. Cash ledgers include
   every active transaction: openings, withdrawals, donations, exchanges,
@@ -263,8 +270,7 @@ connection is required for all application work.
   `since_txn_id` on `/api/export/transactions.*` exports only later
   transactions. Unallocated expenses and unresolved basis are reported after
   the download as warnings.
-- **Bookkeeper report** is available from Reports via **View bookkeeper
-  report**. Choose Expense report or Cash ledger, a fiscal year and/or date range.
+- The **Bookkeeper report** appears directly in Reports.
   The table uses Category and Class names, keeps split purchase lines together,
   and shows MXN, ER, USD, and subtly highlighted **Calc USD**. Search, category/class
   filters and sortable headings help review; document references open their PDFs.
@@ -277,11 +283,13 @@ connection is required for all application work.
   Each document is included once, with a readable reference-based export filename;
   originals are unchanged. Search/category/class filters apply to the browser view;
   downloads include the whole selected period. The package is a working snapshot,
-  not a QBO import file. Both new endpoints are admin-only, use a consistent
+  not a QBO import file. The report and package are admin-only, use a consistent
   read snapshot, and make no database changes. ZIP creation streams PDFs through
   a temporary file on the existing data disk and verifies their stored hashes.
-- **Settings** manages user access and the expense accounts and classes offered
-  during review. **Employee password** updates `CASH_USER_PASSWORD` in the existing
+- **Settings** groups administrators, recipients and the employee password under
+  **People**, account and class codes under **Accounting**, and Drive backup
+  and database transfer under **System**.
+  **Employee password** updates `CASH_USER_PASSWORD` in the existing
   `/home/cash27/.config/cash-27/cash-27.env`, preserving all other lines. The app
   reads this literal, single-line value at each user login; no restart is needed.
   Passwords cannot be empty, multiline, or have surrounding whitespace. Existing
@@ -775,7 +783,7 @@ Each local `.tar.gz` archive contains:
 - a consistent SQLite online snapshot, including committed WAL data;
 - every document not recorded as missing, including discarded documents,
   deduplicated by hash within the archive;
-- the print-setting files under `config/`; and
+- print settings, signout recipients and the Drive access token, when present; and
 - a manifest with the application revision, schema version, payload paths,
   sizes, and SHA-256 hashes.
 
@@ -892,7 +900,7 @@ Cash-27/
   Documents/            current PDFs with readable filing-reference names
   Originals/            distinct retained processing inputs, immutable names
   Object links/         immutable-named shortcuts pointing to the actual PDFs
-  Config/               latest print settings and the access token
+  Config/               latest print settings, signout recipients and access token
   FY27/
     FY27 Ledger         Expense report and Cash ledger tabs, links to Documents/
     Database/           snapshots taken during FY27
@@ -924,12 +932,15 @@ revoking the token in Settings stops the script until `CASH_TOKEN` is updated.
 
 ### Restore from the Drive backup
 
-If the server is lost, Drive holds everything needed to rebuild it.
+Drive holds the ledger, documents and backed-up settings. Keep a separate
+private copy of `admins.json` and `cash-27.env`. Neither the Drive copy nor
+local application archives include those host files.
 
 1. In Google Drive, right-click the `Cash-27` folder and choose **Download**.
    Large folders arrive as several zip files; keep all of them.
-2. Install a new server with `./setup.sh` as in
-   [First production deployment](#first-production-deployment).
+2. Follow [First production deployment](#first-production-deployment) on the
+   new server. Provision `admins.json` before the first startup and configure
+   the shared employee password.
 3. Copy the zip files to the server somewhere the runtime user can read, such
    as `/tmp` (`chmod a+r` them if needed), then run:
 
@@ -961,8 +972,9 @@ For local password-settings development, set `CASH_AUTH_ENV_FILE` to an existing
 private env file containing a single `CASH_USER_PASSWORD=...` line. Without that
 path, development keeps its supplied user password and password saving is disabled.
 
-The development entry point uses `data-dev/`, `dev` for both passwords, and port
-`5051`. It is intentionally unsuitable for production:
+The development entry point uses `data-dev/` and port `5051`. Provision
+`data-dev/config/admins.json` or set `CASH_ADMIN_ACCOUNTS_FILE` before startup.
+The default employee password is `dev`.
 
 ```bash
 python3.12 -m venv .venv
@@ -984,50 +996,68 @@ server suitable for the public internet. `CASH_DEV_PORT` can override the
 port. The development cookie is deliberately usable over tailnet HTTP, while
 production cookies remain HTTPS-only.
 
-Run the fast unit/API suite during development:
+### Working on the application
+
+Flask serves Jinja templates and plain JavaScript without a build step.
+`cash/prep.py` exposes the commands implemented in `movement.py`, `addenda.py`,
+`direct_payments.py` and `filing.py`. Ledger writes go through `run_command`
+in `cash/commands.py`. Retry an unanswered command with its original payload
+and submission ID.
+
+`cash/report_rows.py` derives the report timeline and outstanding tasks.
+Reuse `ReportFacts` within one read or command, never across a financial
+change. `cash/expense_drafts.py` validates rows for submission and approval.
+In `cash/static/js/`, `review.js` connects the queue, viewer and payment
+editor. The payment editor and `expense-report.js` share `row-fields.js`.
+
+### Tests
+
+Run the unit/API suite for every application change:
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q -m "not browser and not integration"
+.venv/bin/pytest -q -m "not browser and not integration"
 ```
 
 Run the browser suite for templates, JavaScript, CSS, printing, and other real
 browser behavior:
 
 ```bash
-.venv/bin/python -m pytest -q -m browser
+.venv/bin/pytest -q -m browser
 ```
 
 Run the integration suite for Drive backup, Podman, deployment, upgrade,
 restore, powerwash, and local backup changes:
 
 ```bash
-.venv/bin/python -m pytest -q -m integration
+.venv/bin/pytest -q -m integration
 ```
 
-Run everything before pushing a finished change:
+Before pushing, ensure all applicable suites passed for the current changes.
+Reuse passing results unless later changes could affect them. Run everything
+when explicitly requested or when all three suites need to run:
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m pytest -q
+.venv/bin/pytest -q
 ```
 
 Tests run in parallel, one worker per CPU core (`pytest.ini`). Add `-n 0` to
 run them one at a time, for `pdb` or print debugging, or `-n 4` to cap the
 workers on a machine short of memory. Suite membership is assigned in
 `tests/conftest.py`; browser tests are marked automatically from their browser
-fixtures. You can still run a single file, such as `pytest -q tests/test_sync.py`.
+fixtures. To run one file, use `.venv/bin/pytest -q tests/test_sync.py`.
 
 An optional Podman regression checks installation-layer reuse across two build
 revision IDs, including the final image's revision environment and label:
 
 ```bash
-CASH_TEST_CONTAINER_CACHE=1 .venv/bin/python -m pytest tests/test_container_build_cache.py -q
+CASH_TEST_CONTAINER_CACHE=1 .venv/bin/pytest tests/test_container_build_cache.py -q
 ```
 
 It uses the real Containerfile instruction order with tiny fixtures and marker
 commands replacing expensive installs, requires `python:3.12-slim` already cached
 locally, and runs without downloading packages or contacting production.
 
-Optional browser tests exercise saving/printing and the review drawer at
+Browser tests exercise saving/printing and the review drawer at
 desktop and phone widths. They use a temporary database and loopback server,
 never the development or production data. Install the test-only browser tools
 to include them (otherwise the browser module is skipped):
@@ -1035,7 +1065,7 @@ to include them (otherwise the browser module is skipped):
 ```bash
 uv pip install --python .venv/bin/python playwright
 .venv/bin/python -m playwright install chromium
-.venv/bin/python -m pytest -q -m browser
+.venv/bin/pytest -q -m browser
 ```
 
 For ledger rules, correction semantics, report exports, security

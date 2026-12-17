@@ -6,15 +6,11 @@ readonly PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly OPERATOR_CONFIG="${CASH_OPERATOR_CONFIG:-/etc/cash-27/operator.conf}"
 readonly BACKUP_ROOT="/cash27-backups"
 
+source "${PROJECT_ROOT}/deploy/runtime.sh"
+
 fail() {
     printf 'Powerwash stopped: %s\n' "$*" >&2
     exit 1
-}
-
-read_value() {
-    local name="$1" file="$2" line
-    line="$(grep -m1 -E "^${name}=" "${file}" || true)"
-    printf '%s' "${line#*=}"
 }
 
 overlaps() {

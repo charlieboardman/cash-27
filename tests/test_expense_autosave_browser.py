@@ -7,8 +7,8 @@ from pypdf import PdfWriter
 
 import pytest
 
-from test_browser_workflows import (recipient, saved, expect, declare_left,
-                                    signed_signout, close_row, file_cash_papers)
+from browser_helpers import (answer_confirm, recipient, saved, expect, declare_left,
+                             signed_signout, close_row, file_cash_papers)
 
 
 def ready_row(page, post, *, usd="5", mxn="0", receipt_total=None):
@@ -133,6 +133,25 @@ def test_edits_while_a_save_is_pending_survive_collapse(web):
     assert view(page, vid)["rows"][0]["usd"] == "9.00"
 
 
+def test_statement_explanation_survives_edit_and_undo_does_not_resave_the_row(web):
+    page, post, _ = web
+    vid, row = ready_row(page, post)
+    page.goto(f"/{vid}")
+    page.locator(".er-row[data-row] .er-row-open").click()
+    page.locator('.er-editor [name="purpose"]').fill("Taxi to school")
+    saved(page)
+    page.locator("[data-remove-receipt]").click()
+    expect(page.locator('[name="no_receipt_reason"]')).to_have_value(row["no_receipt_reason"])
+    close_row(page)
+    page.locator(".undo-toast").get_by_role("button", name="Undo").click()
+    saved(page)
+    current = view(page, vid)["rows"][0]
+    assert current["document_id"] == row["document_id"]
+    assert current["no_receipt_reason"] == row["no_receipt_reason"]
+    assert current["purpose"] == "Taxi to school"
+    assert current["rev"] == row["rev"] + 1
+
+
 def test_older_row_response_cannot_replace_a_newer_report_snapshot(web):
     page, post, _ = web
     vid, row = ready_row(page, post)
@@ -150,8 +169,6 @@ def test_older_row_response_cannot_replace_a_newer_report_snapshot(web):
     # Opening a second row completes a newer request before the first response arrives.
     close_row(page)
     page.locator("#er-add").click()
-    if page.locator("[data-row-type]").count():
-        page.locator("[data-row-type]").select_option("expense")
     expect(page.locator(".er-row[data-row]")).to_have_count(2)
     expect(page.locator(".er-row[data-row].open")).to_contain_text("New receipt")
     route, response = responses[0]
@@ -234,7 +251,7 @@ def test_approval_waits_for_the_pending_note_save(web):
 
 
 @pytest.mark.parametrize("admin,delete_fails", [(True, False), (False, False), (True, True)])
-def test_report_action_waits_for_delete_after_undo_expires(web, admin, delete_fails):
+def test_report_action_waits_for_confirmed_delete(web, admin, delete_fails):
     page, post, _ = web
     vid, row = ready_row(page, post)
     post(f"/{vid}/api/rows", kind="cash_return", usd="50", mxn="100", date="2026-09-03")
@@ -257,8 +274,9 @@ def test_report_action_waits_for_delete_after_undo_expires(web, admin, delete_fa
         actions.append(route.request.url), route.continue_()))
     page.locator(".er-row[data-row] .er-row-open").first.click()
     page.locator("[data-delete]").click()
+    answer_confirm(page)
     page.wait_for_function("window.deleteStarted === true")
-    expect(page.locator(".er-row[data-row]")).to_have_count(0)
+    expect(page.locator(".er-row[data-row]")).to_have_count(1)
     if admin:
         attempt_approval(page)
     else:
@@ -292,22 +310,87 @@ def test_report_action_waits_for_delete_after_undo_expires(web, admin, delete_fa
         assert len(actions) == (2 if admin else 1)
 
 
-def test_conflicting_edits_stay_unsaved_without_overwriting_the_other_screen(web):
+@pytest.mark.parametrize("interleaving", ["normal", "lost_response", "note_save"])
+def test_conflicting_edits_stay_unsaved_without_overwriting_the_other_screen(web, interleaving):
     page, post, _ = web
     vid, row = ready_row(page, post)
     page.goto(f"/{vid}")
     saved(page)
+    if interleaving == "note_save":
+        held = []
+        page.route(f"**/{vid}/api/report", lambda route: held.append(route), times=1)
+        with page.expect_request(f"**/{vid}/api/report"):
+            page.locator("#er-note").fill("Expenses for school")
     page.locator(".er-row[data-row] .er-row-open").click()
-    # Another screen saves a newer version while this editor still shows $5.
+    if interleaving == "lost_response":
+        def lose_response(route):
+            assert route.fetch().ok
+            route.abort()
+
+        page.route(f"**/{vid}/api/rows/{row['id']}", lose_response, times=1)
+        page.locator('.er-editor [name="usd"]').fill("6")
+        expect(page.locator("#er-retry")).to_be_visible()
+        row = view(page, vid)["rows"][0]
+    # Another screen saves a newer version, possibly after a lost reply.
     response = page.request.patch(f"/{vid}/api/rows/{row['id']}", data={
         "submission_id": str(uuid.uuid4()), "rev": row["rev"], "usd": "8"})
     assert response.ok
+    if interleaving == "note_save":
+        # The note response contains $8, but this editor still shows $5.
+        held[0].continue_()
+        saved(page)
+        expect(page.locator('.er-editor [name="usd"]')).to_have_value("5.00")
     page.locator('.er-editor [name="usd"]').fill("9")
-    expect(page.locator("#er-save-state")).to_have_text("Changes not saved")
     expect(page.locator("#er-message")).to_contain_text("changed on another screen")
+    expect(page.locator("#er-save-state")).to_have_text("Changes not saved")
     close_row(page)
     page.locator(".er-row[data-row] .er-row-open").click()
     expect(page.locator('.er-editor [name="usd"]')).to_have_value("9")
     page.locator("#er-tray-retry").click()
     expect(page.locator("#er-save-state")).to_have_text("Changes not saved")
     assert view(page, vid)["rows"][0]["usd"] == "8.00"
+
+
+def test_note_save_reveals_deleted_row_without_losing_the_open_editor(web):
+    page, post, _ = web
+    vid, row = ready_row(page, post)
+    page.goto(f"/{vid}")
+    saved(page)
+    held = []
+    page.route(f"**/{vid}/api/report", lambda route: held.append(route), times=1)
+    with page.expect_request(f"**/{vid}/api/report"):
+        page.locator("#er-note").fill("Expenses for school")
+    page.locator(".er-row[data-row] .er-row-open").click()
+    response = page.request.delete(f"/{vid}/api/rows/{row['id']}", data={
+        "submission_id": str(uuid.uuid4()), "rev": row["rev"]})
+    assert response.ok
+    held[0].continue_()
+    expect(page.locator("#er-tray-message")).to_contain_text("deleted on another screen")
+    amount = page.locator('.er-editor [name="usd"]')
+    expect(amount).to_have_value("5.00")
+    expect(amount).to_be_disabled()
+    close_row(page)
+    expect(page.locator(".er-row[data-row]")).to_have_count(0)
+    assert view(page, vid)["rows"] == []
+
+
+def test_bulk_codes_reject_the_whole_selection_when_one_row_changed_elsewhere(web):
+    page, post, _ = web
+    vid = signed_signout(page, post)["voucher_id"]
+    for purpose in ["Paper", "Ink"]:
+        report = post(f"/{vid}/api/rows", purpose=purpose, usd="5")
+    page.goto(f"/{vid}")
+    page.locator("#er-select-all").check()
+    row = report["rows"][1]
+    response = page.request.patch(f"/{vid}/api/rows/{row['id']}", data={
+        "submission_id": str(uuid.uuid4()), "rev": row["rev"], "class_code": "7.5"})
+    assert response.ok
+    # An unrelated local save sees the new revision after selection.
+    page.locator("#er-note").fill("Office supplies")
+    saved(page)
+    page.locator("#er-bulk-account").select_option("1000")
+    page.locator("#er-bulk-apply").click()
+    expect(page.locator("#er-message")).to_contain_text("changed on another screen")
+    rows = view(page, vid)["rows"]
+    assert [r["expense_account"] for r in rows] == [None, None]
+    assert rows[1]["class_code"] == "7.5"

@@ -16,35 +16,15 @@ readonly HEALTH_ATTEMPTS="${CASH_RESTORE_HEALTH_ATTEMPTS:-30}"
 readonly HEALTH_DELAY="${CASH_RESTORE_HEALTH_DELAY:-1}"
 SERVICES_STOPPED="0"
 
+source "${PROJECT_ROOT}/deploy/runtime.sh"
+
 fail() {
     printf 'Restore stopped: %s\n' "$*" >&2
     exit 1
 }
 
-compose() {
-    CASH_CONFIG_DIR="${CONFIG_DIR}" "${PROJECT_ROOT}/deploy/compose.sh" "$@"
-}
-
-read_value() {
-    local name="$1" line
-    line="$(grep -m1 -E "^${name}=" "${COMPOSE_ENV}" || true)"
-    printf '%s' "${line#*=}"
-}
-
 valid_backup_path() {
     [[ "$1" =~ ^backups/(local/(scheduled|pre-upgrade|manual)|restore)/cash-27-full-[0-9]{8}T[0-9]{6}([0-9]{6})?Z\.tar\.gz$ ]]
-}
-
-wait_for_health() {
-    local attempt
-    for ((attempt = 1; attempt <= HEALTH_ATTEMPTS; attempt += 1)); do
-        if curl --silent --show-error --fail --max-time 2 \
-                "${HEALTH_URL}" >/dev/null 2>&1; then
-            return 0
-        fi
-        sleep "${HEALTH_DELAY}"
-    done
-    return 1
 }
 
 start_stack_on_exit() {

@@ -4,7 +4,7 @@ import io
 
 import pytest
 from pypdf import PdfWriter
-from test_browser_workflows import expect, recipient, saved, signed_signout
+from browser_helpers import answer_confirm, expect, recipient, saved, signed_signout
 
 
 def signed_pdf(name="signed.pdf"):
@@ -32,7 +32,7 @@ def test_inbox_receipt_opens_new_row_on_signed_signout(web):
     search.fill("unknown")
     expect(page.locator("#document-transaction-results")).to_have_text("No matching open signouts")
     search.fill(vid.lower())
-    page.get_by_role("button", name="Add row", exact=True).click()
+    page.get_by_role("button", name="Add purchase", exact=True).click()
     expect(page.locator("#er-tray")).to_be_visible()
     expect(page.locator('#er-tray [name="purpose"]')).to_have_value("")
     page.reload()
@@ -87,7 +87,29 @@ def test_log_subrows_edit_one_purchase_and_sum_once(web, width, language):
     expect(page.locator("[data-open-purchase]")).to_have_count(1)
     printed = page.request.get(f"/{vid}/purchase-log").text()
     assert "Mercado" in printed and "150.50" in printed
+    page.locator("[data-log-delete]").click()
+    answer_confirm(page)
+    expect(page.locator("#er-tray")).to_be_hidden()
+    expect(page.locator('[data-cash-row="log"]')).to_have_count(0)
     assert page.evaluate("[...cashI18n.missing]") == []
+
+
+def test_admin_can_return_a_misassigned_log_scan_without_losing_purchases(web):
+    page, post, _ = web
+    vid = signed_signout(page, post)["voucher_id"]
+    log = post(f"/{vid}/api/purchase-log", items=[
+        {"date": "2026-09-03", "vendor": "Market", "purpose": "Supplies", "usd": "5"}
+    ])["cash_rows"]["log"]
+    page.goto(f"/{vid}")
+    page.locator('[data-cash-row="log"]').click()
+    page.locator("[data-log-file]").set_input_files(signed_pdf())
+    page.locator("[data-log-release]").click()
+    answer_confirm(page)
+    expect(page.locator("#er-tray")).to_be_hidden()
+    after = page.request.get(f"/{vid}/api/report").json()["data"]["cash_rows"]["log"]
+    assert after["row_id"] == log["row_id"] and after["items"] == log["items"]
+    assert after["document"] is None
+    assert len(page.request.get("/api/documents/inbox").json()["data"]["documents"]) == 1
 
 
 def test_voucher_and_addenda_are_dated_and_ordered_with_receipts(web):
@@ -187,7 +209,7 @@ def test_cash_rows_switch_direction_and_require_signed_paper_before_approval(web
 def test_settlement_appears_after_submission_survives_corrections_and_becomes_history(
     web, width
 ):
-    from test_browser_workflows import (
+    from browser_helpers import (
         add_row,
         administrator,
         close_row,
@@ -278,7 +300,7 @@ def test_admin_submits_an_unused_signout_before_the_return_appears(web):
 def test_filed_settlement_is_complete_and_finishes_in_ledger_order(
     web, width, language, usd, mxn, label, translated
 ):
-    from test_browser_workflows import administrator
+    from browser_helpers import administrator
 
     page, post, artifacts = web
     vid = signed_signout(page, post)["voucher_id"]

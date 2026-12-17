@@ -1,5 +1,5 @@
 import pytest
-from test_browser_workflows import expect, answer_confirm
+from browser_helpers import expect, answer_confirm
 
 
 @pytest.mark.parametrize('width,language', [(1440, 'en'), (390, 'es')])
@@ -24,6 +24,11 @@ def test_admin_management_and_identity(web, width, language):
     second.locator('[data-action="edit"]').click()
     expect(form.locator('[name="password"]')).to_have_value('')
     form.locator('[name="name"]').fill('Alex Updated')
+    if language == 'es':
+        page.get_by_role('button', name='English', exact=True).click()
+        expect(page.locator('#admin-save')).to_have_text('Save administrator')
+        page.get_by_role('button', name='Español', exact=True).click()
+        expect(form.locator('[name="name"]')).to_have_value('Alex Updated')
     page.locator('#admin-save').click()
     expect(rows).to_contain_text(['Test Admin', 'Alex Updated'])
     second = rows.filter(has_text='Alex Updated')

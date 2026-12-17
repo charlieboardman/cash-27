@@ -8,11 +8,7 @@ fail() {
     exit 1
 }
 
-read_value() {
-    local name="$1" line
-    line="$(grep -m1 -E "^${name}=" "${OPERATOR_CONFIG}" || true)"
-    printf '%s' "${line#*=}"
-}
+source "$(dirname -- "${BASH_SOURCE[0]}")/runtime.sh"
 
 main() {
     local service_user service_home service_uid service_shell passwd_entry name
@@ -28,8 +24,8 @@ main() {
     [[ -f "${OPERATOR_CONFIG}" ]] \
         || fail "${OPERATOR_CONFIG} is missing; run ./setup.sh first."
 
-    service_user="$(read_value CASH_SERVICE_USER)"
-    service_home="$(read_value CASH_SERVICE_HOME)"
+    service_user="$(read_value CASH_SERVICE_USER "${OPERATOR_CONFIG}")"
+    service_home="$(read_value CASH_SERVICE_HOME "${OPERATOR_CONFIG}")"
     [[ "${service_user}" =~ ^[a-z_][a-z0-9_-]*[$]?$ \
             && "${service_user}" != "root" ]] \
         || fail "the configured runtime user is invalid."

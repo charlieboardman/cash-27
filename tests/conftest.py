@@ -84,7 +84,7 @@ def web(browser, serve, tmp_path):
     context = browser.new_context(base_url=origin, viewport={"width": 1440, "height": 1000})
     csrf = context.request.post("/api/login", data={"password": "test"}).json()["data"]["csrf"]
     context.set_extra_http_headers({"X-CSRF": csrf})
-    # Deleting a row or removing a receipt waits for Undo; keep the wait short.
+    # Removing a receipt waits for Undo; keep the wait short.
     context.add_init_script("window.cashUndoMs = 1500")
 
     def post(path, **data):

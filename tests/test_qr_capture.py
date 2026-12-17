@@ -145,17 +145,17 @@ def test_a_stack_of_different_papers_splits_into_documents(env, monkeypatch):
     app, client, _, conn = env
     first = upload(env, count=5)
     documents = client.get('/api/documents/inbox').json['data']['documents']
-    # The voucher, a two-page vendor receipt without a code, and a two-sheet log.
+    # Inbox is newest first; the first scan retains the original document ID.
     assert [(doc['page_count'], doc['qr']['status']) for doc in documents] == [
-        (1, 'matched'), (2, 'no_code'), (2, 'matched')]
-    assert documents[0]['display_name'] == 'FY27-0002.pdf'
-    assert documents[2]['display_name'] == 'FY27-0002-log.pdf'
-    assert documents[0]['document_id'] == first['document_id']
+        (2, 'matched'), (2, 'no_code'), (1, 'matched')]
+    assert documents[2]['display_name'] == 'FY27-0002.pdf'
+    assert documents[0]['display_name'] == 'FY27-0002-log.pdf'
+    assert documents[2]['document_id'] == first['document_id']
     assert all(doc['processing']['ready'] for doc in documents)
     for doc in documents:
         body = client.get(f"/api/documents/{doc['document_id']}/document.pdf", follow_redirects=True).data
         assert len(PdfReader(io.BytesIO(body)).pages) == doc['page_count']
-    assert documents[2]['qr']['review_url'] == '/FY27-0002'
+    assert documents[0]['url'] == '/FY27-0002'
 
 
 def test_batch_duplicate_and_discarded_match(env):

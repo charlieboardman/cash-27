@@ -1,9 +1,4 @@
 /* Documents remain beside the queue and editor on desktop. */
-.review-page .review-sheet-layout,
-.review-page .review-sheet-layout.document-reading {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .review-page .mobile-pane-button {
   display: inline-flex;
   align-items: center;
@@ -65,10 +60,8 @@
 }
 
 @media (min-width: 1201px) {
-  .review-page .review-sheet-layout,
-  .review-page .review-sheet-layout.workspace-open,
-  .review-page .review-sheet-layout.document-reading,
-  .review-page .review-sheet-layout.workspace-open.document-reading {
+  .review-sheet-layout {
+    display: grid; gap: .7rem; align-items: start;
     grid-template-columns: minmax(0, 1.1fr) minmax(28rem, 1fr);
     grid-template-rows: auto 1fr;
   }
@@ -86,7 +79,7 @@
   }
   .review-page .mobile-pane-close { display: none; }
   .review-page #open-documents, .review-page #drawer-documents { display: none; }
-  .review-page #worklist, .review-page .document-reading #worklist {
+  .review-page #worklist {
     min-width: 0; width: 100%; table-layout: fixed;
   }
   .review-page #worklist .col-date, .review-page #worklist .col-cash { display: none; }
@@ -96,12 +89,10 @@
 }
 
 @media (max-width: 1200px) {
-  .review-page .review-admin-drawer { z-index: 95; }
-  .review-page .review-sheet-layout,
-  .review-page .review-sheet-layout.workspace-open,
-  .review-page .review-sheet-layout.document-reading,
-  .review-page .review-sheet-layout.workspace-open.document-reading {
-    display: block;
+  .review-admin-drawer {
+    position: fixed; z-index: 95; top: 3.65rem; right: 0; bottom: 0;
+    width: min(32rem, calc(100vw - 2rem));
+    border-bottom: 0; border-right: 0;
   }
 }
 
@@ -110,7 +101,7 @@
 }
 
 @media (max-width: 640px) {
-  .review-page .evidence-pane.document-rail {
+  .review-page .evidence-pane.document-rail, .review-admin-drawer {
     inset: 0;
     width: 100%;
     border: 0;

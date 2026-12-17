@@ -1,1 +1,13 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}{% endblock %}</title></head><body><main class="bookkeeper-main">{% block body %}{% endblock %}</main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %}</title>
+<script>{{ language_js|safe }}</script>
+</head>
+<body><main class="bookkeeper-main">
+{% include "_language.html" %}
+{% block body %}{% endblock %}
+</main></body>
+</html>

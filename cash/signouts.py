@@ -9,15 +9,19 @@ from __future__ import annotations
 from . import repo
 
 
-def summaries(conn, replayed=None) -> dict[str, dict]:
+def summaries(conn, replayed=None, *, only=None, drafts=None) -> dict[str, dict]:
     """Replay once and derive every signout's current workflow state."""
     # Imported here: closeouts and expense_drafts both depend on this module.
     from . import expense_drafts
     from .closeouts import confirmation
     replayed = replayed or repo.replay_projected(conn)
+    if drafts is None and only is None:
+        drafts = expense_drafts.load_all(conn)
     result = {}
     vouchers = conn.execute(
-        "SELECT * FROM vouchers WHERE type='signout' ORDER BY voucher_id"
+        "SELECT * FROM vouchers WHERE type='signout'"
+        + (" AND voucher_id=?" if only else "") + " ORDER BY voucher_id",
+        (only,) if only else (),
     ).fetchall()
     for voucher in vouchers:
         voucher_id = voucher["voucher_id"]
@@ -43,7 +47,8 @@ def summaries(conn, replayed=None) -> dict[str, dict]:
             " AND (a.document_id IS NULL OR a.status!='complete')",
             (voucher_id,),
         ).fetchone()[0]
-        draft = expense_drafts.stored(conn, voucher_id)
+        draft = (drafts.get(voucher_id) if drafts is not None
+                 else expense_drafts.stored(conn, voucher_id))
         work = expense_drafts.open_work(draft[0]) if draft else {"open_rows": 0, "submitted": False}
         open_claims = work["open_rows"]
         unresolved_packages = int(work["submitted"])
@@ -87,5 +92,6 @@ def summaries(conn, replayed=None) -> dict[str, dict]:
     return result
 
 
-def summary(conn, voucher_id: str, replayed=None) -> dict | None:
-    return summaries(conn, replayed).get(voucher_id)
+def summary(conn, voucher_id: str, replayed=None, *, draft=None) -> dict | None:
+    loaded = {voucher_id: draft} if draft is not None else None
+    return summaries(conn, replayed, only=voucher_id, drafts=loaded).get(voucher_id)

@@ -6,7 +6,7 @@ import re
 import pytest
 from pypdf import PdfWriter
 
-from test_browser_workflows import answer_confirm, expect, prepare, upload
+from browser_helpers import answer_confirm, expect, prepare, upload
 
 
 def capture(page, name, pages=1):
@@ -82,7 +82,34 @@ def test_documents_are_an_on_demand_right_slide_over(web, width):
     expect(rail).to_be_hidden()
 
 
-def test_queue_need_filters_use_badges_and_reports_disable_them(web):
+def test_receipt_autosave_leaves_suggested_voucher_for_confirmation(web):
+    from cash.db import connect
+    from cash.web.qr_capture import record_match
+
+    page, post, artifacts = web
+    vid = prepare(post)["voucher_id"]
+    scan = capture(page, "signed-voucher.pdf")
+    conn = connect(artifacts / "data" / "cash.db")
+    try:
+        record_match(conn, scan, {"status": "detected", "ids": [vid]})
+    finally:
+        conn.close()
+    page.goto(f"/review?item=direct_expense:{vid}")
+    confirm = page.locator("#confirm-suggested-attachment")
+    expect(confirm).to_have_text(f"Attach to {vid}")
+    upload(page, "Upload receipt", "store-receipt.pdf")
+    expect(page.locator("#direct-expense-form .form-status")).to_have_text("All changes saved")
+    draft = page.request.get(f"/api/review/item/direct_expense/{vid}").json()["data"]["review_draft"]
+    assert draft["primary_document_id"] is None
+    assert len(draft["receipt_document_ids"]) == 1
+    [remaining] = page.request.get("/api/documents/inbox").json()["data"]["documents"]
+    assert remaining["document_id"] == scan
+    page.reload()
+    confirm.click()
+    expect(page.locator("#inbox-count")).to_have_text("0")
+
+
+def test_queue_need_filters_and_reports_disable_them(web):
     page, post, _ = web
     both = prepare(post)
     codes_only = prepare(post)
@@ -94,6 +121,11 @@ def test_queue_need_filters_use_badges_and_reports_disable_them(web):
     page.goto("/review")
     rows = page.locator(".review-summary-row")
     expect(rows).to_have_count(3)
+    expect(page.locator('[data-review-mode="transactions"] .count-pill')).to_have_text("3")
+    page.locator("#work-filter").fill("80.00")
+    expect(rows).to_have_count(1)
+    expect(rows).to_contain_text(txn_id)
+    page.locator("#work-filter").clear()
     need = page.locator("#need-filter")
 
     need.select_option("documents")
@@ -157,6 +189,12 @@ def test_previous_next_and_jk_respect_boundaries_forms_and_dirty_guards(web):
 
     project = page.locator('#direct-expense-form [name="project"]')
     project.fill("Unsaved coding")
+    page.get_by_role("button", name="Español", exact=True).click()
+    expect(page.locator("#direct-expense-form")).to_contain_text("Guardar avance")
+    expect(project).to_have_value("Unsaved coding")
+    assert page.evaluate("[...cashI18n.missing]") == []
+    page.get_by_role("button", name="English", exact=True).click()
+    project.focus()
     page.keyboard.press("j")
     expect(title).to_have_text(second["id"])
     expect(page.locator("dialog.confirm-dialog")).to_have_count(0)
@@ -181,6 +219,10 @@ def test_previous_next_and_jk_respect_boundaries_forms_and_dirty_guards(web):
     page.locator(".review-summary-row.selected").focus()
     page.keyboard.press("ArrowDown")
     expect(title).to_have_text(third["id"])
+    expect(page.locator(".review-summary-row.selected")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowUp")
+    expect(title).to_have_text(second["id"])
     page.locator("#review-drawer-title").click()
     page.keyboard.press("f")
     expect(page.locator("#work-filter")).to_be_focused()

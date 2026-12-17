@@ -82,7 +82,7 @@ def test_recipient_and_administrator_share_one_report_page(workflow):
     assert 'class="topnav"' not in page
     assert 'id="er-guide"' in page
     assert 'data-i18n="Receipts and purchases"' in page
-    assert 'data-i18n="Add a receipt or purchase"' in page
+    assert 'data-i18n="Add purchase"' in page
     assert 'data-i18n="No receipts or purchases yet."' in page
 
     admin = app.test_client()
@@ -91,8 +91,8 @@ def test_recipient_and_administrator_share_one_report_page(workflow):
     assert 'data-admin="true"' in page and 'id="er-approve"' in page
     assert "Paperwork" not in page and 'class="topnav"' in page
     assert 'id="er-guide"' not in page
-    assert 'data-i18n="Add a receipt or purchase"' not in page
-    assert 'data-i18n="Add row"' in page
+    assert 'data-i18n="Add purchase"' in page
+    assert 'data-i18n="Cash actions"' in page
     assert 'data-language="es"' in page       # the same language toggle
     assert admin.get(f"/signouts/{voucher_id}").status_code == 404
 
@@ -274,18 +274,26 @@ def test_voucher_page_url_is_case_insensitive(workflow):
     assert client.get(f"/{voucher_id.lower()}/api/report").status_code == 404
 
 
-def test_every_visible_word_on_the_report_page_has_a_spanish_translation():
-    """Templates mark their words with data-i18n; each must be in the dictionary."""
+def test_literal_application_labels_have_matching_spanish_translations():
+    """Check static labels across the shell. Browser workflows cover dynamic keys."""
     import re
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent / "cash"
     dictionary = (root / "static/js/i18n.js").read_text()
-    known = {m.group(1) for m in re.finditer(r'^\s*"([^"\n]+)":', dictionary, re.M)}
-    missing = []
-    for name in ("expense_report.html", "signout_recipients.html",
-                 "user_login.html"):
-        text = (root / "templates" / name).read_text()
-        for key in re.findall(r'data-i18n(?:-aria-label)?="([^"]+)"', text):
-            if key not in known:
-                missing.append((name, key))
+    known = set()
+    for key, translated in re.findall(r'"([^"\n]+)":\s*"([^"\n]+)"', dictionary):
+        assert key not in known, key
+        known.add(key)
+        assert sorted(re.findall(r"{\w+}", key)) == sorted(re.findall(r"{\w+}", translated)), key
+    missing = set()
+    for path in [*root.glob("templates/*.html"), *root.glob("static/js/*.js")]:
+        text = path.read_text()
+        labels = re.findall(r'data-i18n(?:-(?:placeholder|title|aria-label))?="([^"]+)"', text)
+        labels += re.findall(r'data-i18n>([^<${}]+)<', text)
+        labels += re.findall(r'(?:title|placeholder|aria-label)="([^"]+)" data-i18n-', text)
+        labels += re.findall(r'\bt\("([^"\n]+)"', text) + re.findall(r"\bt\('([^'\n]+)'", text)
+        for label in labels:
+            key = " ".join(label.split())
+            if key and not key.isupper() and not re.search(r"\${|{{|{%", key) and key not in known:
+                missing.add((path.name, key))
     assert not missing, missing

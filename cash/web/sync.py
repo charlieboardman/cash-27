@@ -135,10 +135,12 @@ def sheets():
         years = range(min(current, fiscal_year_for(first, fy_month)) if first else current,
                       current + 1)
         result = []
+        replayed = repo.replay_projected(g.db)
         for fy in years:
             tabs = [_sheet_tab(build_report(
                         g.db, current_app.config["DATA_ROOT"], fy_month,
-                        {"export_type": kind, "fy": str(fy), "start": "", "end": ""}))
+                        {"export_type": kind, "fy": str(fy), "start": "", "end": ""},
+                        replayed=replayed))
                     for kind in ("expenses", "cash_ledger")]
             revision = hashlib.sha256(json.dumps(tabs, sort_keys=True).encode()).hexdigest()
             result.append({"fiscal_year": fy, "fiscal_label": sync.fiscal_label(fy),

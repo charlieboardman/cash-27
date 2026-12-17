@@ -2,7 +2,7 @@
 
 import pytest
 
-from test_browser_workflows import expect, recipient, saved, signed_signout
+from browser_helpers import expect, recipient, saved, signed_signout
 
 
 @pytest.mark.parametrize("width,language", [(1440, "en"), (390, "es")])

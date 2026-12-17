@@ -3,8 +3,8 @@
 {% block main_class %}workspace-main{% endblock %}
 {% block body %}
 <header class="page-header">
-  <h1 class="page-title">Record a cash donation</h1>
-  <a class="btn ghost" href="/transactions/new">Back to New transaction</a>
+  <h1 class="page-title" data-i18n>Record a cash donation</h1>
+  <a class="btn ghost" href="/transactions/new" data-i18n>Back to New transaction</a>
 </header>
 
 <form id="cash-entry" class="workflow-card" data-kind="donation"
@@ -12,18 +12,18 @@
       autocomplete="off">
   <section class="workflow-section">
     <div class="form-grid two">
-      <label><span>Date received</span><input type="date" name="date" required></label>
-      <label><span>USD received</span><input name="usd" inputmode="decimal"></label>
-      <label><span>MXN received</span><input name="mxn" inputmode="decimal"></label>
-      <label id="cash-entry-rate" hidden><span>Approved MXN per USD rate</span>
+      <label><span data-i18n>Date received</span><input type="date" name="date" required></label>
+      <label><span data-i18n>USD received</span><input name="usd" inputmode="decimal"></label>
+      <label><span data-i18n>MXN received</span><input name="mxn" inputmode="decimal"></label>
+      <label id="cash-entry-rate" hidden><span data-i18n>Approved MXN per USD rate</span>
         <input name="rate" inputmode="decimal">
-        <small>Needed because the safe holds no MXN with a USD value yet.</small></label>
-      <label class="full"><span>Notes</span><textarea name="notes" rows="2"></textarea></label>
+        <small data-i18n>Needed because the safe holds no MXN with a USD value yet.</small></label>
+      <label class="full"><span data-i18n>Notes</span><textarea name="notes" rows="2"></textarea></label>
     </div>
   </section>
   <footer class="workflow-actions">
     <output id="cash-entry-status" role="status"></output>
-    <button type="submit" class="btn primary">Save donation</button>
+    <button type="submit" class="btn primary" data-i18n>Save donation</button>
   </footer>
 </form>
 <script src="/static/js/cash-entry.js?v={{ asset_version }}"></script>

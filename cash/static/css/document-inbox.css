@@ -1,12 +1,4 @@
 /* The inbox and its preview share one stable panel, independent of row forms. */
-@media (min-width: 1201px) {
-  .review-sheet-layout, .review-sheet-layout.document-reading {
-    grid-template-columns: clamp(22rem, 28vw, 29rem) minmax(0, 1fr);
-  }
-  .review-sheet-layout.workspace-open, .review-sheet-layout.workspace-open.document-reading {
-    grid-template-columns: clamp(22rem, 28vw, 29rem) minmax(0, 1fr) clamp(25rem, 27vw, 31rem);
-  }
-}
 .document-rail .pane-heading { gap: .4rem; flex-wrap: wrap; }
 .document-rail .pane-heading h2 { font-size: var(--text-m); }
 .document-rail .pane-heading .btn { padding: .35rem .65rem; font-size: var(--text-s); }
@@ -69,8 +61,8 @@
 .document-transaction-result > div span { font-size: var(--text-xs); color: var(--ink-2); }
 .document-result-actions { display: flex; gap: .35rem; flex-shrink: 0; }
 
-@media (min-width: 641px) {
-  .review-page #worklist, .review-page .document-reading #worklist {
+@media (min-width: 641px) and (max-width: 1200px) {
+  .review-page #worklist {
     min-width: 54rem; table-layout: fixed;
   }
   .review-page #worklist .review-summary-row td { overflow: hidden; text-overflow: ellipsis; }

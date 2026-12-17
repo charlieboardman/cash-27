@@ -4,6 +4,9 @@ set -euo pipefail
 umask 077
 
 readonly PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${PROJECT_ROOT}/deploy/runtime.sh"
+readonly HEALTH_URL="http://127.0.0.1:8000/api/health"
+readonly HEALTH_ATTEMPTS=30 HEALTH_DELAY=1
 readonly SETUP_RENDER_ONLY="${CASH_SETUP_RENDER_ONLY:-0}"
 readonly SETUP_BOOTSTRAPPED="${CASH_SETUP_BOOTSTRAPPED:-0}"
 readonly OPERATOR_CONFIG="${CASH_OPERATOR_CONFIG:-/etc/cash-27/operator.conf}"
@@ -623,20 +626,6 @@ start_application() {
     systemctl --user restart cash-27-compose.service
 }
 
-wait_for_health() {
-    local attempt
-    for attempt in {1..30}; do
-        if curl --silent --show-error --fail --max-time 2 \
-            http://127.0.0.1:8000/api/health >/dev/null 2>&1; then
-            return
-        fi
-        sleep 1
-    done
-    systemctl --user --no-pager status cash-27-compose.service || true
-    CASH_CONFIG_DIR="${CONFIG_DIR}" "${PROJECT_ROOT}/deploy/compose.sh" ps || true
-    fail "the container did not become healthy on localhost:8000."
-}
-
 main() {
     cd -- "${PROJECT_ROOT}"
 
@@ -677,7 +666,11 @@ main() {
         configure_host_firewall
     fi
     start_application
-    wait_for_health
+    if ! wait_for_health; then
+        systemctl --user --no-pager status cash-27-compose.service || true
+        compose ps || true
+        fail "the container did not become healthy on localhost:8000."
+    fi
 
     say ""
     say "cash-27 is running."

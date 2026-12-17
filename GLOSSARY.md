@@ -9,6 +9,7 @@ written for the bookkeeper.
 |---|---|---|
 | Transaction | `transactions` row, `txn_id` | Shown as "Transaction #123". Not "cash record" or "row". |
 | Direct expense | `direct_expense` voucher | Cash paid straight to a vendor. One original payment plus optional payment/refund addenda; shared receipts support the whole voucher family. |
+| Correct payment | `PATCH /api/ledger/<txn_id>` | An audited change to the recorded payment before the signed voucher is filed. Saving codes or attaching a receipt cannot change that amount. |
 | Also file as a receipt | `use_voucher_as_receipt` | A direct expense's signed voucher also serves as a receipt. It keeps the voucher's own number. |
 | Signout | `signout` voucher | Cash given to a person who returns receipts later. |
 | Recipient | `recipient` | The person holding a signout's cash. Employee pages say "you". |
@@ -21,13 +22,15 @@ written for the bookkeeper.
 | Starting cash | `opening` | |
 | Adjustment | `adjustment`, `correction` | Includes safe-count corrections. |
 | Expense report | `/FY##-NNNN`, `expense_report_drafts` | A signout's rows, shared by recipient and admin. |
-| Row | draft row (`kind`) | A receipt, a cash return, a reimbursement request, or missing cash (`discrepancy`: lost cash, posted at approval as an adjustment into `RECONCILIATION`). |
+| Add purchase | `POST /FY##-NNNN/api/rows` | Starts an expense row. In a purchase log, adds a purchase to the same row. |
+| Cash actions | `POST /api/addenda/prepare` | Administrators record additional cash or a return on an open signout. |
+| Row | draft row (`kind`), `entries` | The report shows purchases and missing cash alongside posted movements and calculated settlement papers. |
 | Receipt | `expense` row; `receipts` once approved | Older reports stored these as `claim`s in `package`s. |
 | Receipt number | `receipt_id` (`FY27-0042-R1`) | Numbers each receipt on a voucher. An expense report row gets it when first saved; a direct expense's receipts get theirs when filed and carry no amount. |
 | No-receipt statement | `statement` document, `document_kind` | Signed in a receipt's place when there is none; named `FY27-0042-R3x`. Required to approve a row without a receipt. |
 | Purchase log | `log` document, `purchase_log` doc type | One per signout: sheets listing purchases without receipts, filed as one PDF on one row; named `FY27-0042-log`. |
 | Count sheet | `physical_count` document; `Safe count` adjustments | The signed record of one safe count, named `Txn-123` after the count's first transaction. |
-| Split | `splits` | Parts of one receipt or payment with their own amounts and codes: one movement, several ledger lines. |
+| Split receipt / Split payment | `splits` | Split a receipt in an expense report or a payment in Review into parts with their own amounts and codes: one movement, several ledger lines. |
 | Receipt total | `receipt_total` | Only for rows whose USD and MXN have opposite signs. |
 | Submitted | `submitted` | Sent for approval; locked for the recipient. |
 | Approved | `approved` | Posted to the ledger. |
@@ -38,7 +41,8 @@ written for the bookkeeper.
 | Receipt value | `face_usd`, `receipt_face_*` | The purchase total on a receipt (the ledger's term). |
 | USD value | basis, `basis_usd` | The recorded USD value of MXN held. |
 | Calculated USD | `calc_usd` | "Calc USD" in exports. |
-| Document inbox | documents with `state='inbox'` | |
+| Document inbox | `GET /api/documents/inbox` | Available scans. A draft can reserve a scan before filing it; a QR suggestion alone does not reserve it. |
+| Return to inbox | `return_to_inbox` on a row PATCH | An administrator releases an unapproved scan for reassignment. The row and its receipt number stay on the report. |
 | Capture | `/capture` | Turning photos and files into inbox documents. |
 | Void / Replaced | `void` / `superseded` | |
 

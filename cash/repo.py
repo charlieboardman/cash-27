@@ -8,6 +8,19 @@ import sqlite3
 from .model import Account, Row
 
 
+def missing_direct_receipts(conn):
+    """Return all affected lines. Review groups them by payment family."""
+    return conn.execute(
+        "SELECT t.*, v.recipient AS payee, v.purpose AS voucher_purpose"
+        " FROM transactions t JOIN vouchers v USING (voucher_id)"
+        " LEFT JOIN addenda a ON a.addendum_id=t.addendum_id"
+        " WHERE v.type='direct_expense' AND v.status='complete'"
+        " AND t.txn_type='expense' AND t.posting_state='active'"
+        " AND (t.addendum_id IS NULL OR a.status='complete')"
+        " AND NOT EXISTS (SELECT 1 FROM transaction_documents td"
+        " WHERE td.txn_id=t.txn_id AND td.role='support') ORDER BY t.txn_id").fetchall()
+
+
 def pending_exchanges(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """Active exchanges still needing receipt review, including older entries."""
     return conn.execute(

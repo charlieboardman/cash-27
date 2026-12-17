@@ -8,33 +8,34 @@
 <div class="review-page" id="review-page">
   <header class="review-header">
     <div>
-      <h1 class="page-title">Review</h1>
-      <p class="muted" id="queue-summary">Loading records…</p>
+      <h1 class="page-title" data-i18n="Review">Review</h1>
+      <p class="muted" id="queue-summary"><span data-i18n>Loading records…</span></p>
     </div>
     <div class="review-filters" role="search">
       <label>
-        <span class="sr-only">Filter records</span>
+        <span class="sr-only" data-i18n="Filter records">Filter records</span>
         <input id="work-filter" type="search"
                placeholder="Filter by ID, person, or amount…"
+               data-i18n-placeholder="Filter by ID, person, or amount…"
                autocomplete="off">
       </label>
       <label id="need-filter-label">
-        <span class="sr-only">Filter by need</span>
-        <select id="need-filter" aria-label="Filter by need">
-          <option value="all">All needs</option>
-          <option value="documents">Documents</option>
-          <option value="codes">Codes</option>
+        <span class="sr-only" data-i18n="Filter by need">Filter by need</span>
+        <select id="need-filter" aria-label="Filter by need" data-i18n-aria-label="Filter by need">
+          <option value="all" data-i18n="All needs">All needs</option>
+          <option value="documents" data-i18n="Documents">Documents</option>
+          <option value="codes" data-i18n="Codes">Codes</option>
         </select>
       </label>
-      <a class="text-button" href="/capture" id="capture-link">{{ icon('camera') }}Capture</a>
+      <a class="text-button" href="/capture" id="capture-link">{{ icon('camera') }}<span data-i18n="Capture">Capture</span></a>
     </div>
   </header>
 
-  <nav class="review-tabs" aria-label="Review queue">
+  <nav class="review-tabs" aria-label="Review queue" data-i18n-aria-label>
     <button type="button" class="active" data-review-mode="transactions">
-      Transactions</button>
+      <span data-i18n="Transactions">Transactions</span> <span class="count-pill" aria-hidden="true"></span></button>
     <button type="button" data-review-mode="submissions">
-      Expense reports</button>
+      <span data-i18n="Expense reports">Expense reports</span> <span class="count-pill" aria-hidden="true"></span></button>
   </nav>
 
   <output id="review-message" class="notice" role="status" hidden></output>
@@ -46,23 +47,23 @@
         <span class="pane-heading-actions">
           <button type="button" class="mobile-pane-button" id="open-documents"
                   aria-controls="document-rail" aria-expanded="false">
-            Documents <span id="mobile-inbox-count" class="count-pill">0</span>
+            <span data-i18n="Documents">Documents</span> <span id="mobile-inbox-count" class="count-pill">0</span>
           </button>
-          <kbd title="Keyboard shortcut">f</kbd>
+          <kbd title="Keyboard shortcut" data-i18n-title>f</kbd>
         </span>
       </div>
       <div class="review-table-scroll">
-        <table id="worklist" tabindex="0" aria-label="Records to review">
+        <table id="worklist" tabindex="0" aria-label="Records to review" data-i18n-aria-label>
           <thead><tr>
-            <th>ID</th><th class="col-date">Date</th><th>Type</th><th>Details</th>
-            <th class="num col-rows">Rows</th><th class="num col-cash">USD cash</th>
-            <th class="num col-cash">MXN cash</th><th>Needs</th>
+            <th>ID</th><th class="col-date" data-i18n="Date">Date</th><th data-i18n="Type">Type</th><th data-i18n="Details">Details</th>
+            <th class="num col-rows" data-i18n="Rows">Rows</th><th class="num col-cash" data-i18n="USD cash">USD cash</th>
+            <th class="num col-cash" data-i18n="MXN cash">MXN cash</th><th data-i18n="Needs">Needs</th>
           </tr></thead>
           <tbody></tbody>
         </table>
       </div>
       <div id="empty-worklist" class="empty-state" hidden>
-        <strong>Nothing to review.</strong>
+        <strong data-i18n="Nothing to review.">Nothing to review.</strong>
       </div>
     </section>
 
@@ -73,15 +74,15 @@
         <div class="review-drawer-actions">
           <span class="review-record-navigation">
             <button type="button" class="btn ghost" id="previous-record"
-                    aria-label="Previous record" aria-keyshortcuts="K" disabled>{{ icon('arrow-left') }}Previous</button>
+                    aria-label="Previous record" data-i18n-aria-label aria-keyshortcuts="K" disabled>{{ icon('arrow-left') }}<span data-i18n>Previous</span></button>
             <button type="button" class="btn ghost" id="next-record"
-                    aria-label="Next record" aria-keyshortcuts="J" disabled>Next{{ icon('arrow-left', 'flip-icon') }}</button>
+                    aria-label="Next record" data-i18n-aria-label aria-keyshortcuts="J" disabled><span data-i18n>Next</span>{{ icon('arrow-left', 'flip-icon') }}</button>
           </span>
           <button type="button" class="mobile-pane-button" id="drawer-documents"
                   aria-controls="document-rail" aria-expanded="false">
-            Documents</button>
+            <span data-i18n="Documents">Documents</span></button>
           <button type="button" class="review-drawer-close" id="close-review-drawer"
-                  aria-label="Close transaction workspace">×</button>
+                  aria-label="Close transaction workspace" data-i18n-aria-label>×</button>
         </div>
       </header>
       <div id="detail" class="review-row-editor" aria-live="polite"></div>
@@ -93,31 +94,33 @@
         <h2 id="evidence-heading">Document inbox</h2>
         <span class="pane-heading-actions">
           <span id="inbox-count" class="count-pill">0</span>
-          <button type="button" class="btn ghost admin-document-upload" id="browse-evidence">{{ icon('upload') }}Upload</button>
+          <button type="button" class="btn ghost admin-document-upload" id="browse-evidence">{{ icon('upload') }}<span data-i18n="Upload">Upload</span></button>
           <button type="button" class="mobile-pane-close" id="close-documents"
-                  aria-label="Close documents">×</button>
+                  aria-label="Close documents" data-i18n-aria-label>×</button>
         </span>
       </div>
 
       <div id="evidence-drop" class="evidence-drop admin-document-upload">
         <input id="evidence-picker" type="file" hidden
                accept="application/pdf,image/jpeg,image/png">
-        <span>Drop a PDF or photo here</span>
+        <span data-i18n="Drop a PDF or photo here">Drop a PDF or photo here</span>
       </div>
 
       <div class="inbox-heading">
-        <h3>Unattached</h3>
-        <button type="button" class="text-button" id="cancel-pick" hidden>Cancel</button>
+        <h3 data-i18n="Unattached">Unattached</h3>
+        <button type="button" class="text-button" id="cancel-pick" data-i18n="Cancel" hidden>Cancel</button>
       </div>
       <ol id="evidence-list" class="evidence-list"></ol>
-      <section id="document-preview" aria-label="Selected document" hidden></section>
+      <section id="document-preview" aria-label="Selected document" data-i18n-aria-label hidden></section>
     </aside>
   </div>
 </div>
 <datalist id="project-options"></datalist>
-<script src="/static/js/i18n.js?v={{ asset_version }}"></script>
 <script src="/static/js/row-fields.js?v={{ asset_version }}"></script>
 <link rel="stylesheet" href="/static/css/replace-scan.css?v={{ asset_version }}">
 <script src="/static/js/replace-scan.js?v={{ asset_version }}"></script>
+<script src="/static/js/review-queue.js?v={{ asset_version }}"></script>
+<script src="/static/js/review-viewer.js?v={{ asset_version }}"></script>
+<script src="/static/js/review-payment.js?v={{ asset_version }}"></script>
 <script src="/static/js/review.js?v={{ asset_version }}"></script>
 {% endblock %}

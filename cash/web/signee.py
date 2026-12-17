@@ -320,12 +320,20 @@ def signee_page_image(fy, num, document_id, page_number):
 # One page serves the recipient and the administrator. Money crosses the wire as
 # decimal strings; blank means zero. Every mutation returns the whole view.
 
-def _report_view(vid, v):
-    draft, version = expense_drafts.load(g.db, vid)
-    replayed = repo.replay_projected(g.db)
-    derived = signouts.summary(g.db, vid, replayed)
+def _report_view(vid):
+    g.db.execute("BEGIN")
+    try:
+        return _report_snapshot(vid, _voucher_or_none(vid))
+    finally:
+        g.db.rollback()
+
+
+def _report_snapshot(vid, v):
+    facts = report_rows.ReportFacts.read(g.db, vid)
+    draft, version, derived = facts.draft, facts.version, facts.state
     admin = bool(session.get("admin"))
-    names = document_names.canonical_filenames(g.db)
+    g.document_filenames = document_names.canonical_filenames(g.db)
+    names = g.document_filenames.copy()
     for item in draft["rows"]:
         reference = expense_drafts.receipt_reference(vid, item)
         if item.get("document_id") and reference:
@@ -362,12 +370,9 @@ def _report_view(vid, v):
                 "receipt_total": to_text(item["receipt_total"])}
 
     # Scanned statements wait on their row for the administrator to attach.
-    scans = {r["detected_id"]: {"document_id": r["document_id"], "display_name": r["display_name"]}
-             for r in g.db.execute(
-                 "SELECT d.document_id, d.display_name, q.detected_id FROM documents d"
-                 " JOIN document_qr q USING(document_id) WHERE q.voucher_id=?"
-                 " AND q.review_kind='statement' AND q.status='matched' AND d.state='inbox'",
-                 (vid,))} if admin else {}
+    scans = report_rows.matched_scans(g.db, vid) if admin else []
+    statements = {r["detected_id"]: {"document_id": r["document_id"], "display_name": r["display_name"]}
+                  for r in scans if r["review_kind"] == "statement"}
 
     def row(item):
         reference = expense_drafts.receipt_reference(vid, item)
@@ -382,52 +387,49 @@ def _report_view(vid, v):
                                     "document": document(later["document_id"])}
                                    for later in item.get("later_receipts", [])],
                 "statement_scan": None if item["document_id"] or not reference
-                else scans.get(f"{reference}x"),
+                else statements.get(f"{reference}x"),
                 "receipt_total": to_text(item["receipt_total"]),
                 "settlement_paper": settlement_paper,
                 "document": document(item["document_id"] or draft.get("settlement_papers", {}).get(item.get("rounding"), {}).get("document_id")),
                 "splits": [split(s) for s in item["splits"]]}
 
     # Scanned purchase log sheets wait for the administrator to attach.
-    log_scans = [dict(r) for r in g.db.execute(
-        "SELECT d.document_id, d.display_name, d.page_count FROM documents d"
-        " JOIN document_qr q USING(document_id) WHERE q.voucher_id=?"
-        " AND q.review_kind='log' AND q.status='matched' AND d.state='inbox'"
-        " ORDER BY d.created_at", (vid,))] if admin else []
-    balance = expense_drafts.balance(g.db, vid, draft, replayed)
+    log_scans = [{k: r[k] for k in ("document_id", "display_name", "page_count")}
+                 for r in scans if r["review_kind"] == "log"]
+    cash = report_rows.view(g.db, vid, document=document, admin=admin, facts=facts, scans=scans)
+    balance = expense_drafts.balance(g.db, vid, draft, facts.replayed)
+    activity = _activity(vid, v)
+    rows = [row(item) for item in draft["rows"]]
+    entries = report_rows.timeline(activity, rows, cash)
     locked = derived["read_only"] or (draft["status"] == "submitted" and not admin)
     return {
-        "cash_rows": report_rows.view(g.db, vid, document=document, admin=admin),
+        "cash_rows": cash, "entries": entries,
         "voucher": {"voucher_id": vid, "recipient": v["recipient"], "purpose": v["purpose"],
                     "status": derived["status"]},
         "can_edit": not locked, "read_only": derived["read_only"],
         "status": draft["status"], "version": version, "note": draft["note"],
-        "review": draft["review"], "rows": [row(item) for item in draft["rows"]],
+        "review": draft["review"], "rows": rows,
         "log_scans": log_scans,
         "balance": {"usd": to_text(balance["usd"]), "mxn": to_text(balance["mxn"]),
                     "balanced": balance["balanced"],
                     "implied_exchange": balance["implied_exchange"]},
-        "cash_difference": (expense_drafts.cash_difference(g.db, vid, draft, replayed)
+        "cash_difference": (expense_drafts.cash_difference(g.db, vid, draft, facts.replayed)
                             if admin and not derived["read_only"] else None),
-        "activity": _activity(vid, v),
+        "activity": activity,
         "options": repo.code_options(g.db, projects=admin),
         "csrf": session.get("csrf"),
-        **({"paperwork": _paperwork(vid, derived, draft)} if admin else {}),
+        **({"paperwork": _paperwork(vid, derived, draft, cash, scans)} if admin else {}),
     }
 
 
-def _paperwork(vid, derived, draft):
+def _paperwork(vid, derived, draft, cash, scans):
     """Administrator-only facts: what is still needed, addenda to print and
     file, documents on record, and the proposed settlement."""
     addenda = [{"addendum_id": row["addendum_id"], "kind": row["kind"], "status": row["status"],
                 "reason": row["reason"], "txn_id": row["txn_id"], "date": row["date"],
-                "usd": to_text(row["usd_cents"]), "mxn": to_text(row["mxn_centavos"]),
+                 "usd": row["usd"], "mxn": row["mxn"],
                 "print_url": f"/voucher/{vid}/addendum/{row['addendum_id']}/print"}
-               for row in g.db.execute(
-                   "SELECT a.addendum_id, a.kind, a.status, a.reason, t.txn_id, t.date,"
-                   " t.usd_cents, t.mxn_centavos FROM addenda a JOIN transactions t"
-                   " ON t.addendum_id=a.addendum_id WHERE a.voucher_id=?"
-                   " AND t.posting_state='active' ORDER BY a.seq", (vid,))]
+                for row in cash["advances"]]
     documents = [dict(row) | {"stream_url": document_url(row["document_id"])}
                  for row in g.db.execute(
                      "SELECT DISTINCT d.document_id, d.display_name, d.doc_type, d.page_count"
@@ -438,11 +440,8 @@ def _paperwork(vid, derived, draft):
     documents += [dict(row) | {
         "stream_url": document_url(row["document_id"]),
         "review_url": f"/review?item={row['review_kind']}:{row['detected_id']}",
-        "doc_type": "Awaiting signed-paper review"} for row in g.db.execute(
-        "SELECT d.document_id, d.display_name, d.page_count, q.review_kind, q.detected_id"
-        " FROM documents d JOIN document_qr q USING(document_id)"
-        " WHERE q.voucher_id=? AND q.status='matched' AND d.state='inbox'"
-        " AND q.review_kind NOT IN ('statement','log') ORDER BY d.created_at", (vid,))]
+        "doc_type": "Awaiting signed-paper review"} for row in scans
+        if row["review_kind"] not in ("statement", "log")]
     declared = expense_drafts.declared_settlement(draft)
     return {
         "reasons": derived["reasons"], "has_voucher": derived["has_voucher"],
@@ -490,7 +489,7 @@ def _report_command(fy, num, kind, action, *, admin_only=False, allowed=None):
     except (KeyError, TypeError, ValueError) as exc:
         return err("bad_request", f"Invalid request: {exc}", 400)
     run_command(g.db, submission, kind, lambda conn: call(conn, submission))
-    return ok(_report_view(vid, v))
+    return ok(_report_view(vid))
 
 
 @bp.get("/FY<fy>-<num>/api/report")
@@ -499,7 +498,7 @@ def report_view(fy, num):
     v, failure = _signee_guard(vid)
     if failure:
         return failure
-    return ok(_report_view(vid, v))
+    return ok(_report_view(vid))
 
 
 @bp.post("/FY<fy>-<num>/api/rows")
@@ -516,9 +515,12 @@ def add_report_row(fy, num):
 def update_report_row(fy, num, row_id):
     def action(data, admin):
         rev, fields = int(data["rev"]), _row_fields(data)
+        release = fields.pop("return_to_inbox", False)
+        if not isinstance(release, bool):
+            raise ValidationFailure("bad_request", "Invalid receipt action")
         return lambda conn, _: expense_drafts.update_row(
             conn, voucher_id=f"FY{fy}-{num}", row_id=row_id, expected_rev=rev,
-            fields=fields, admin=admin)
+            fields=fields, admin=admin, return_to_inbox=release)
     return _report_command(fy, num, "report_update_row", action)
 
 
@@ -534,12 +536,15 @@ def delete_report_row(fy, num, row_id):
 @bp.post("/FY<fy>-<num>/api/rows/codes")
 def set_report_codes(fy, num):
     def action(data, admin):
-        row_ids = list(data["row_ids"])
+        row_ids = data["row_ids"]
+        if not isinstance(row_ids, list) or not all(isinstance(key, str) for key in row_ids):
+            raise ValidationFailure("bad_request", "Select at least one row")
         codes = {key: data[key] for key in ("class_code", "expense_account") if key in data}
         return lambda conn, _: expense_drafts.set_codes(
-            conn, voucher_id=f"FY{fy}-{num}", row_ids=row_ids, admin=admin, **codes)
+            conn, voucher_id=f"FY{fy}-{num}", row_ids=row_ids, admin=admin,
+            row_revs=data.get("row_revs"), **codes)
     return _report_command(fy, num, "report_set_codes", action,
-                           allowed=("submission_id", "row_ids", "class_code", "expense_account"))
+                           allowed=("submission_id", "row_ids", "row_revs", "class_code", "expense_account"))
 
 
 @bp.patch("/FY<fy>-<num>/api/report")
@@ -579,19 +584,12 @@ def _calculated_approval(vid, data):
     name = current_admin_name()
 
     def run(conn, submission):
-        report_rows.require_submission(conn, vid)
-        draft, _ = expense_drafts.load(conn, vid)
-        for number, row in enumerate(draft['rows'], 1):
-            if row['status'] != 'approved':
-                expense_drafts._check_row_complete(row, number, for_approval=True, draft=draft)
-        settlement = report_rows.calculated_settlement(conn, vid,
-            date=data.get("date") or client_today() or datetime.now(current_app.config["TIMEZONE"]).date().isoformat(), resolution_note=str(data.get("resolution_note", "")).strip())
+        date = data.get("date") or client_today() or datetime.now(current_app.config["TIMEZONE"]).date().isoformat()
         result = expense_drafts.approve(
-            conn, voucher_id=vid, submission_id=submission, settlement=settlement,
+            conn, voucher_id=vid, submission_id=submission,
+            settlement={"date": date, "resolution_note": str(data.get("resolution_note", "")).strip()},
             acknowledged=data.get("acknowledged") is True, reviewed_date=client_today(), calculated=True)
-        voucher_defaults.save_selection(root, submission, name, {
-            p['paper_id']: p['approver_name'] for kind, p in draft.get('settlement_papers', {}).items()
-            if kind in settlement['settlement_papers']})
+        voucher_defaults.save_selection(root, submission, name, result["paper_approvers"])
         return result
     return run
 

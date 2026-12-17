@@ -107,6 +107,12 @@ def load(conn, voucher_id) -> tuple[dict, int]:
     return found if found else (_empty(), 0)
 
 
+def load_all(conn):
+    """Bulk read for the work queue; no lookup per historical signout."""
+    return {vid: (_checked(json.loads(payload)), version) for vid, payload, version in
+            conn.execute("SELECT voucher_id, draft_json, version FROM expense_report_drafts")}
+
+
 def _number_rows(conn, voucher_id, draft):
     """Give each unapproved expense or discrepancy row the next unused number."""
     last = max(draft.get("last_receipt", 0), conn.execute(
@@ -265,31 +271,43 @@ def _clean_split(conn, split) -> dict:
                                            what="account_code")}
 
 
-def _attach_document(conn, voucher_id, document_id, *, admin):
+def _require_receipt(conn, voucher_id, document_id, *, admin, states=USABLE_DOCUMENT_STATES):
     from .document_jobs import require_ready
     row = conn.execute("SELECT state, voucher_id FROM documents WHERE document_id=?",
                        (document_id,)).fetchone()
-    usable = row and (
-        (row["voucher_id"] == voucher_id and row["state"] in USABLE_DOCUMENT_STATES)
-        or (admin and row["state"] == "inbox"))
-    if not usable:
+    if row and admin and row["state"] == "inbox":
+        return prep._require_inbox_document(conn, document_id)
+    if not row or row["voucher_id"] != voucher_id or row["state"] not in states:
         raise ValidationFailure("bad_document", "That receipt document is unavailable")
     require_ready(conn, document_id)
+
+
+def _require_unused_scan(draft, document_id):
+    if document_id and any(row["document_id"] == document_id for row in draft["rows"]):
+        raise ValidationFailure("duplicate_document", "This scan is already attached to another row.")
+
+
+def _attach_document(conn, voucher_id, draft, document_id, *, admin):
+    _require_unused_scan(draft, document_id)
+    _require_receipt(conn, voucher_id, document_id, admin=admin)
     conn.execute("UPDATE documents SET state='signee_draft', voucher_id=?"
                  " WHERE document_id=?", (voucher_id, document_id))
 
 
-def _release_document(conn, voucher_id, document_id):
-    """A receipt removed from the report is discarded, as before."""
-    conn.execute("UPDATE documents SET state='discarded' WHERE document_id=?"
-                 " AND voucher_id=? AND state IN ('signee_draft','package_submitted')",
-                 (document_id, voucher_id))
+def _release_document(conn, voucher_id, document_id, *, to_inbox=False):
+    """Only an explicit admin reassignment releases a voucher-scoped scan."""
+    update = "state='inbox', voucher_id=NULL" if to_inbox else "state='discarded'"
+    result = conn.execute(f"UPDATE documents SET {update} WHERE document_id=?"
+                  " AND voucher_id=? AND state IN ('signee_draft','package_submitted')",
+                  (document_id, voucher_id))
+    if to_inbox and not result.rowcount:
+        raise ValidationFailure("bad_document", "That receipt document is unavailable")
 
 
 def _check_row_complete(row, number, *, for_approval, draft=None):
     from .report_rows import validate_purchases
     validate_purchases(row)
-    where = f"Row {number}"
+    where = f"R{row['receipt_number']}" if row.get("receipt_number") else f"Row {number}"
     if row["kind"] != "expense":
         if row["usd"] < 0 or row["mxn"] < 0 or not (row["usd"] or row["mxn"]):
             raise ValidationFailure("bad_amount", f"{where}: enter the cash amount")
@@ -354,13 +372,33 @@ def check_codes(row, where):
                                 f"{where}: choose the class and account codes")
 
 
+def check_row(conn, voucher_id, row, number, *, approval=False, draft=None):
+    """Shared by the readiness checklist and the final command."""
+    try:
+        _check_row_complete(row, number, for_approval=approval, draft=draft)
+        if row["document_id"]:
+            _require_receipt(conn, voucher_id, row["document_id"], admin=False)
+        if approval:
+            for line in row["splits"] or [row]:
+                _valid_code(conn, "classes", line["class_code"], what="class_code")
+                _valid_code(conn, "accounts", line["expense_account"], what="account_code")
+    except ValidationFailure as exc:
+        exc.fields["row_id"] = row["id"]
+        if row.get("receipt_number"):
+            ref = f"R{row['receipt_number']}"
+            exc.fields["reference"] = ref
+            if not exc.message.startswith(ref + ":"):
+                exc.message = f"{ref}: {exc.message}"
+        raise
+
+
 # ---- commands ---------------------------------------------------------------
 # Each runs inside run_command, which serializes writers, so read-modify-write
 # of the draft cannot lose another request's edit. Row revs catch edits made
 # from a page that had not seen the latest version of that row.
 
-def _editable(conn, voucher_id, draft, *, admin):
-    summary = signouts.summary(conn, voucher_id)
+def _editable(conn, voucher_id, draft, *, admin, state=None):
+    summary = state or signouts.summary(conn, voucher_id, draft=(draft, None))
     if not summary or summary["read_only"]:
         raise ValidationFailure("voucher_read_only", "This signout is closed")
     if draft["status"] == "submitted" and not admin:
@@ -372,8 +410,10 @@ def _find(draft, row_id, expected_rev=None):
     for row in draft["rows"]:
         if row["id"] == row_id:
             if expected_rev is not None and row["rev"] != expected_rev:
-                raise ConflictError("This row changed on another screen; reload to see it")
+                break
             return row
+    if expected_rev is not None:
+        raise ConflictError("This row changed on another screen; reload to see it")
     raise ValidationFailure("not_found", "Row not found")
 
 
@@ -392,13 +432,13 @@ def add_row(conn, *, voucher_id, admin, kind="expense", fields=None) -> dict:
         raise ValidationFailure("bad_kind", "Unknown row type")
     row = _new_row(kind)
     draft["rows"].append(row)
-    _apply(conn, voucher_id, row, fields or {}, admin=admin)
+    _apply(conn, voucher_id, draft, row, fields or {}, admin=admin)
     _one_log(draft)
     _touch(draft)
     return {"row": row, "version": _store(conn, voucher_id, draft, version)}
 
 
-def _apply(conn, voucher_id, row, fields, *, admin):
+def _apply(conn, voucher_id, draft, row, fields, *, admin):
     unknown = set(fields) - ROW_FIELDS
     if unknown:
         raise ValidationFailure("unknown_fields", f"Unknown row fields: {sorted(unknown)}")
@@ -410,7 +450,7 @@ def _apply(conn, voucher_id, row, fields, *, admin):
         row["kind"] = fields["kind"]
     if "document_id" in fields and fields["document_id"] != row["document_id"]:
         if fields["document_id"]:
-            _attach_document(conn, voucher_id, fields["document_id"], admin=admin)
+            _attach_document(conn, voucher_id, draft, fields["document_id"], admin=admin)
         if row["document_id"]:
             _release_document(conn, voucher_id, row["document_id"])
         row["document_id"] = fields["document_id"] or None
@@ -465,7 +505,8 @@ def _one_log(draft):
         raise ValidationFailure("log_exists", "This report already has its purchase log")
 
 
-def update_row(conn, *, voucher_id, row_id, expected_rev, fields, admin) -> dict:
+def update_row(conn, *, voucher_id, row_id, expected_rev, fields, admin,
+               return_to_inbox=False) -> dict:
     draft, version = load(conn, voucher_id)
     _editable(conn, voucher_id, draft, admin=admin)
     row = _find(draft, row_id, expected_rev)
@@ -474,11 +515,19 @@ def update_row(conn, *, voucher_id, row_id, expected_rev, fields, admin) -> dict
     if row["posted"]:
         raise ValidationFailure("row_approved",
                                 "This row is approved. Correct it from the ledger.")
-    if "purchases" in row:
+    if return_to_inbox:
+        if not admin:
+            raise ValidationFailure("forbidden", "Only an administrator can return a scan")
+        if not row["document_id"] or fields:
+            raise ValidationFailure("bad_document", "Choose an attached receipt")
+        _release_document(conn, voucher_id, row["document_id"], to_inbox=True)
+        row["document_id"] = None
+        row.pop("document_kind", None)
+    elif "purchases" in row:
         raise ValidationFailure("composite_row", "Edit purchases through the purchase log")
     if row.get("rounding") and any(k not in ("class_code", "expense_account") and v != row.get(k) for k, v in fields.items()):
         raise ValidationFailure("rounding_panel", "Change cash rounding through the cash settlement panel")
-    _apply(conn, voucher_id, row, fields, admin=admin)
+    _apply(conn, voucher_id, draft, row, fields, admin=admin)
     _one_log(draft)
     # An approved declaration that changes needs approving again.
     row["status"] = "draft"
@@ -513,7 +562,6 @@ def add_documentation(conn, *, voucher_id, row_id, document_id, admin,
     sheet that turned up takes the next receipt number with no amounts of its
     own. A row with a vendor receipt is never added to. Amounts and codes stay as approved, the
     report's status is unchanged, and a confirmed settlement stays valid."""
-    from .document_jobs import require_ready
     voucher = conn.execute("SELECT status FROM vouchers WHERE voucher_id=?",
                            (voucher_id,)).fetchone()
     if not voucher or voucher["status"] == "void":
@@ -526,14 +574,8 @@ def add_documentation(conn, *, voucher_id, row_id, document_id, admin,
         raise ValidationFailure("row_not_approved", "Attach receipts to this row as usual")
     if row["document_id"] and row.get("document_kind") not in ("statement", "log"):
         raise ValidationFailure("receipt_already_filed", "This receipt already has its document")
-    document = conn.execute("SELECT state, voucher_id FROM documents WHERE document_id=?",
-                            (document_id,)).fetchone()
-    usable = document and (
-        (document["voucher_id"] == voucher_id and document["state"] == "signee_draft")
-        or (admin and document["state"] == "inbox"))
-    if not usable:
-        raise ValidationFailure("bad_document", "That receipt document is unavailable")
-    require_ready(conn, document_id)
+    _require_unused_scan(draft, document_id)
+    _require_receipt(conn, voucher_id, document_id, admin=admin, states=("signee_draft",))
     receipt_id = row["posted"]["receipt_id"]
     if row["document_id"]:
         seq = max(draft.get("last_receipt", 0), conn.execute(
@@ -558,13 +600,17 @@ def add_documentation(conn, *, voucher_id, row_id, document_id, admin,
             "version": _store(conn, voucher_id, draft, version)}
 
 
-def set_codes(conn, *, voucher_id, row_ids, admin, **codes) -> dict:
+def set_codes(conn, *, voucher_id, row_ids, admin, row_revs=None, **codes) -> dict:
     """Set class and/or account on several rows at once, including every
     part of a split row. Only the codes passed are changed."""
     draft, version = load(conn, voucher_id)
     _editable(conn, voucher_id, draft, admin=admin)
     if not row_ids:
         raise ValidationFailure("no_rows", "Select at least one row")
+    # Older clients send only IDs. A versioned batch must check every row.
+    if row_revs is not None and (not isinstance(row_revs, dict) or
+                                 any(type(row_revs.get(key)) is not int for key in row_ids)):
+        raise ValidationFailure("bad_request", "Expected a revision for each selected row")
     values = {}
     if "class_code" in codes:
         values["class_code"] = _valid_code(conn, "classes", codes["class_code"] or None,
@@ -574,7 +620,7 @@ def set_codes(conn, *, voucher_id, row_ids, admin, **codes) -> dict:
                                                 what="account_code")
     changed = []
     for row_id in dict.fromkeys(row_ids):
-        row = _find(draft, row_id)
+        row = _find(draft, row_id, row_revs[row_id] if row_revs is not None else None)
         if row["posted"] or row["kind"] != "expense":
             continue
         if row.get("rounding") and not admin:
@@ -666,7 +712,7 @@ def submit(conn, *, voucher_id, admin, calculated=False) -> dict:
     if not pending and not calculated:
         raise ValidationFailure("empty_report", "Add at least one row before submitting")
     for number, row in pending:
-        _check_row_complete(row, number, for_approval=False)
+        check_row(conn, voucher_id, row, number)
     if not calculated:
         left = balance(conn, voucher_id, draft)
         if not (left["balanced"] or left["implied_exchange"]):
@@ -714,9 +760,12 @@ def approve(conn, *, voucher_id, submission_id, settlement, acknowledged=False,
     """Post every unapproved receipt and lost-cash row, then settle the
     signout's cash, all in the caller's command. Nothing is posted unless
     every row is complete and the cash reconciles."""
-    from . import closeouts
-    draft, version = load(conn, voucher_id)
-    _editable(conn, voucher_id, draft, admin=True)
+    from . import closeouts, report_rows
+    facts = report_rows.ReportFacts.read(conn, voucher_id)
+    draft, version = facts.draft, facts.version
+    if calculated:
+        report_rows.require_submission(draft)
+    _editable(conn, voucher_id, draft, admin=True, state=facts.state)
     pending = [(number, row) for number, row in enumerate(draft["rows"], 1)
                if row["status"] != "approved"]
     if not pending and not calculated:
@@ -724,10 +773,9 @@ def approve(conn, *, voucher_id, submission_id, settlement, acknowledged=False,
     if any(r.get("rounding") for _, r in pending) and not calculated:
         raise ValidationFailure("calculated_required", "Use calculated approval to link the signed rounding addendum")
     for number, row in pending:
-        _check_row_complete(row, number, for_approval=True, draft=draft)
-        for line in row["splits"] or [row]:
-            _valid_code(conn, "classes", line["class_code"], what="class_code")
-            _valid_code(conn, "accounts", line["expense_account"], what="account_code")
+        check_row(conn, voucher_id, row, number, approval=True, draft=draft)
+    if calculated:
+        settlement = report_rows.calculated_settlement(conn, voucher_id, facts=facts, **settlement)
     if any(row["kind"] == "discrepancy" for _, row in pending) and not acknowledged:
         raise ValidationFailure("discrepancy_unacknowledged",
                                 "Acknowledge the missing cash to approve")
@@ -760,8 +808,13 @@ def approve(conn, *, voucher_id, submission_id, settlement, acknowledged=False,
         conn.execute("UPDATE signout_closeouts SET facts_json=?, facts_sha256=?"
                      " WHERE voucher_id=? AND submission_id=?",
                      (serialized, fingerprint, voucher_id, submission_id))
-    return {"status": draft["status"], "version": version,
-            "posted": [row["posted"] for _, row in pending if row["posted"]]}
+    result = {"status": draft["status"], "version": version,
+              "posted": [row["posted"] for _, row in pending if row["posted"]]}
+    if calculated:
+        result["paper_approvers"] = {
+            p["paper_id"]: p["approver_name"] for kind, p in draft.get("settlement_papers", {}).items()
+            if kind in settlement["settlement_papers"]}
+    return result
 
 
 def _post_discrepancy(conn, submission_id, voucher_id, row, date) -> dict:

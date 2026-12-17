@@ -134,10 +134,10 @@ def test_overview_links_worklist_and_shows_cash_and_visible_inbox(
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert 'id="overview-attention-count">3</span>' in page
-    for txn_id in (pending_withdrawal["txn_ids"][0],
-                   pending_signout["txn_ids"][0],
-                   pending_expense["txn_ids"][0]):
-        assert f'href="/transactions/{txn_id}"' in page
+    for kind, record in (("withdrawal", pending_withdrawal["txn_ids"][0]),
+                         ("signout", pending_signout["voucher_id"]),
+                         ("direct_expense", pending_expense["voucher_id"])):
+        assert f'href="/review?item={kind}:{record}"' in page
     for voucher_id in (pending_signout["voucher_id"],
                        pending_expense["voucher_id"]):
         assert (f'<span class="overview-record-voucher">{voucher_id}</span>'
@@ -153,7 +153,7 @@ def test_overview_links_worklist_and_shows_cash_and_visible_inbox(
     assert 'id="overview-inbox-count">1</span>' in page
     assert "staged.pdf" not in page
     assert "visible &lt;receipt&gt;.pdf" in page
-    assert 'href="/documents/D000101/preview"' in page
+    assert 'href="/review?document=D000101"' in page
 
 
 def test_overview_shows_voucher_for_addenda_and_expense_reports(
@@ -179,7 +179,8 @@ def test_overview_shows_voucher_for_addenda_and_expense_reports(
     voucher = f'<span class="overview-record-voucher">{voucher_id}</span>'
     assert page.count(voucher) == 3
     for type_label in ("Signout", "Addendum", "Expense report"):
-        assert f"{type_label} · {voucher}" in page
+        assert f"{type_label}</span> · {voucher}" in page
+    assert f'href="/{voucher_id}"' in page
 
 
 def test_search_matches_every_transaction_field(client, conn, csrf):
@@ -208,6 +209,9 @@ def test_search_matches_every_transaction_field(client, conn, csrf):
         "title": "Description Needle",
         "subtitle": f"Txn-{txn_id} · Expense · 2026-08-04 · "
                     f"{prepared['voucher_id']} · SAFE → UNALLOCATED_EXPENSE",
+        "details": {"txn_type": "expense", "date": "2026-08-04",
+                    "voucher_id": prepared["voucher_id"], "from_account": "SAFE",
+                    "to_account": "UNALLOCATED_EXPENSE", "posting_state": "active"},
         "url": f"/transactions/{txn_id}"}
 
 
@@ -224,7 +228,8 @@ def test_search_matches_documents_and_puts_transactions_first(client, conn, csrf
     assert north == [{
         "kind": "document", "id": "D000111", "title": "<North & Co>.pdf",
         "subtitle": "D000111 · Inbox · 1 page · 2026-08-06",
-        "url": "/documents/D000111/preview"}]
+        "details": {"state": "inbox", "page_count": 1, "date": "2026-08-06"},
+        "url": "/review?document=D000111"}]
     by_id = search_results(client, "d000111")
     assert [item["id"] for item in by_id] == ["D000111"]
 

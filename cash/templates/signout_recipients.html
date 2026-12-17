@@ -1,12 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ person_name }}{% endblock %}
 {% block main_class %}workspace-main{% endblock %}
-{% block head %}<script src="/static/js/i18n.js?v={{ asset_version }}"></script>{% endblock %}
 {% block body %}
-<div class="language-toggle" role="group" aria-label="Language / Idioma">
-  <button type="button" lang="en" data-language="en" aria-pressed="true">English</button>
-  <button type="button" lang="es" data-language="es" aria-pressed="false">Español</button>
-</div>
 <header class="page-header">
   <div>
     <p class="er-kicker" data-i18n="Signouts">Signouts</p>

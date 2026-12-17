@@ -1,6 +1,6 @@
 """Read-only bookkeeper views and portable document packages. No retained state."""
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
 import io
@@ -18,29 +18,12 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 from .. import repo, document_names
 from ..prep import fiscal_year_for
 from .app import admin_required, err
-from .export import export_rows, _row_values, _escape, render_csv, EXPORT_TYPES
+from .export import report_options, report_rows, _row_values, _escape, render_csv
 
 bp = Blueprint('bookkeeper', __name__)
 BASE_COLUMNS = ['Date', 'Payee/Vendor', 'Category', 'Class', 'Description',
                 'MXN', 'ER', 'USD', 'Calc USD']
 MONEY = {'MXN', 'USD', 'Calc USD', 'Safe Balance USD', 'Safe Balance MXN'}
-
-
-def options():
-    kind = request.args.get('export_type', 'expenses')
-    if kind not in EXPORT_TYPES:
-        raise ValueError('Choose Expense report or Cash ledger.')
-    year = request.args.get('fy', '')
-    if year and (not year.isdigit() or not 2000 <= int(year) <= 2200):
-        raise ValueError('Enter a fiscal year between 2000 and 2200.')
-    start, end = request.args.get('start', ''), request.args.get('end', '')
-    for value in (start, end):
-        if value:
-            if date.fromisoformat(value).isoformat() != value:
-                raise ValueError('Use YYYY-MM-DD dates.')
-    if start and end and start > end:
-        raise ValueError('The end date must follow the start date.')
-    return dict(export_type=kind, fy=year, start=start, end=end)
 
 
 class DocumentNameClash(Exception):
@@ -54,13 +37,10 @@ def _path(root, relative):
     return path
 
 
-def build_report(conn, root, fy_month, opts):
+def build_report(conn, root, fy_month, opts, *, replayed=None):
     """All values and document associations come from the caller's read snapshot."""
-    txns = [dict(t) for t in export_rows(conn, opts['export_type'])
-            if (not opts['fy'] or fiscal_year_for(t['date'], fy_month) == int(opts['fy']))
-            and (not opts['start'] or t['date'] >= opts['start'])
-            and (not opts['end'] or t['date'] <= opts['end'])]
-    replayed = repo.replay_projected(conn)
+    txns = report_rows(conn, opts, fy_month)
+    replayed = replayed or repo.replay_projected(conn)
     accounts = {r['account_id']: dict(r) for r in conn.execute('SELECT * FROM accounts')}
     classes = {r['class_code']: r['name'] for r in conn.execute('SELECT * FROM classes')}
     vouchers = {r['voucher_id']: dict(r) for r in conn.execute('SELECT * FROM vouchers')}
@@ -214,9 +194,11 @@ def render_report(report, offline=False):
                  'format("woff2");font-style:normal;font-weight:100 900;'
                  'font-display:swap;}\n')
     return render_template('bookkeeper.html', report=report, offline=offline,
+                           fy_start_month=current_app.config['FY_START_MONTH'],
                            report_css=font_face + _design_tokens(static) +
                            (static / 'css/bookkeeper.css').read_text(),
-                           report_js=(static / 'js/bookkeeper.js').read_text())
+                           report_js=(static / 'js/bookkeeper.js').read_text(),
+                           language_js=(static / 'js/i18n.js').read_text() if offline else None)
 
 
 def _document_text(group):
@@ -270,14 +252,22 @@ def spreadsheets(report):
 
 
 def _load():
-    opts = options()
+    opts = report_options()
+    month = current_app.config['FY_START_MONTH']
+    if request.path == '/reports' and not request.args:
+        today = datetime.now(current_app.config['TIMEZONE']).date()
+        opts['fy'] = str(fiscal_year_for(today.isoformat(), month))
     g.db.execute('BEGIN')
     try:
-        return build_report(g.db, current_app.config['DATA_ROOT'], current_app.config['FY_START_MONTH'], opts)
+        report = build_report(g.db, current_app.config['DATA_ROOT'], month, opts)
+        first = g.db.execute("SELECT MIN(date) FROM transactions WHERE posting_state='active'").fetchone()[0]
+        report['first_fy'] = fiscal_year_for(first, month) if first else ''
+        return report
     finally:
         g.db.rollback()
 
 
+@bp.get('/reports')
 @bp.get('/reports/bookkeeper')
 @admin_required
 def page():

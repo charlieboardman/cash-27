@@ -231,7 +231,8 @@ def test_signout_ledger_edits_the_printed_purpose(web, language):
     purpose.fill('Correct tuition')
     with page.expect_response(lambda r: r.request.method == 'PATCH' and
                               r.url.endswith(f'/api/ledger/{txn}')) as response:
-        form.get_by_role('button', name='Save changes', exact=True).click()
+        save = 'Guardar cambios' if language == 'es' else 'Save changes'
+        form.get_by_role('button', name=save, exact=True).click()
     assert response.value.ok, response.value.text()
     page.reload()
     expect(purpose).to_have_value('Correct tuition')

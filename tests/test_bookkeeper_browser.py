@@ -2,7 +2,7 @@
 from zipfile import ZipFile
 
 from test_bookkeeper import desk
-from test_browser_workflows import expect
+from browser_helpers import expect
 
 
 def test_bookkeeper_filters_sort_links_and_offline_package(desk, browser, serve, tmp_path):
@@ -28,6 +28,11 @@ def test_bookkeeper_filters_sort_links_and_offline_package(desk, browser, serve,
         assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'dark'
         page.emulate_media(color_scheme='light')
         page.locator('#bk-class').select_option('4.3')
+        page.get_by_role('button', name='Español').click()
+        expect(page.locator('h1')).to_have_text('Reporte de gastos')
+        expect(page.locator('#bk-class')).to_have_value('4.3')
+        assert page.evaluate('[...cashI18n.missing]') == []
+        page.get_by_role('button', name='English').click()
         expect(page.locator('.bk-group:visible')).to_have_count(1)
         expect(page.locator('.bk-group:visible tr')).to_have_count(2)
         page.locator('#bk-reset').click()
@@ -60,6 +65,10 @@ def test_bookkeeper_filters_sort_links_and_offline_package(desk, browser, serve,
         expect(page.locator('#bk-download')).to_have_count(0)
         expect(page.locator('.bk-group')).to_have_count(2)
         page.locator('#bk-search').fill('Allocation')
+        page.get_by_role('button', name='Español').click()
+        expect(page.locator('#bk-summary')).to_contain_text('líneas de asignación')
+        expect(page.locator('#bk-search')).to_have_value('Allocation')
+        page.get_by_role('button', name='English').click()
         expect(page.locator('.bk-group:visible')).to_have_count(1)
         for href in page.locator('.bk-documents a').evaluate_all('(links) => links.map(a => a.getAttribute("href"))'):
             assert (offline / href).is_file()

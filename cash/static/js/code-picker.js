@@ -1,5 +1,6 @@
 /* Fzf search for existing native account/class selects, including dynamic rows. */
 (() => {
+  const { t } = cashI18n;
   const selector = 'select[name="class_code"], select[name="expense_account"], ' +
     'select[name="from_account"], select[name="to_account"]';
   let picker = null;
@@ -103,9 +104,9 @@
       });
       list.append(option);
     }
-    status.textContent = picker.results.length
-      ? `${picker.results.length} ${picker.results.length === 1 ? "match" : "matches"} · Tab or Enter to select`
-      : "No matching codes";
+    const count = picker.results.length;
+    status.textContent = count ? t(count === 1 ? "1 match · Tab or Enter to select"
+      : "{count} matches · Tab or Enter to select", { count }) : t("No matching codes");
     highlight(0);
     position();
   }
@@ -127,7 +128,7 @@
     if (select.disabled || !window.fzf) return;
     close();
     const label = select.labels?.[0]?.querySelector("span")?.textContent.trim()
-      || "account or class code";
+      || t("account or class code");
     const popup = document.createElement("div");
     popup.className = "code-picker";
     const input = document.createElement("input");
@@ -135,8 +136,8 @@
     input.role = "combobox";
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.placeholder = "Type a code or any part of its name";
-    input.setAttribute("aria-label", `Search ${label}`);
+    input.placeholder = t("Type a code or any part of its name");
+    input.setAttribute("aria-label", t("Search {label}", { label }));
     input.setAttribute("aria-expanded", "true");
     input.setAttribute("aria-autocomplete", "list");
     const list = document.createElement("div");

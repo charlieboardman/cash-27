@@ -9,12 +9,12 @@
   const $ = selector => root.querySelector(selector);
   const esc = cashEsc;
   const t = (key, values = {}) => cashI18n.t(key, values);
-  const errorText = error => cashI18n.error({ code: error.code, message: error.message });
+  const errorText = cashI18n.error;
   const api = (path, options) => cashApi(`/${vid}${path}`, options);
 
   let view = null;
   let openId = null;
-  const selected = new Set();
+  const selected = new Map();        // row id -> revision selected or saved here
   const saves = new Map();            // row id -> pending local values and save state
   const correctionNotes = {};         // admin notes waiting for "Request corrections"
   const noteSave = {};
@@ -23,9 +23,7 @@
   let attaching = null;               // {rowId, mode: "new" | "replace" | "document"}
   const cashActual = {};             // actual cash by currency
   const cashExact = {};              // calculated amount last shown
-  // A deleted row or removed receipt waits a few seconds so it can be undone:
-  // {kind: "row" | "receipt", id, toast, stash, commit}. Everything else that
-  // saves settles it first, so nothing is applied out of order.
+  // Only receipt removal has an Undo window.
   let deferred = null;
   // Once Undo expires, report actions still wait for the deletion's response.
   let committingDeletion = null;
@@ -74,8 +72,7 @@
     // mutation advances this version; an older snapshot must not undo a newer one.
     if (view && next.version < view.version) return;
     view = next;
-    for (const id of [...selected]) if (!rowById(id)) selected.delete(id);
-    if (openId && !rowById(openId)) openId = null;
+    for (const id of selected.keys()) if (!rowById(id)) selected.delete(id);
   }
 
   async function load() {
@@ -137,12 +134,9 @@
   }
 
   function renderSummary() {
-    const received = view.activity.filter(item => ["signout", "addendum"].includes(item.kind)
-      && (cents(item.usd) > 0 || cents(item.mxn) > 0));
-    $("#er-received").innerHTML = pairHTML(
-      received.reduce((sum, item) => sum + cents(item.usd), 0) / 100,
-      received.reduce((sum, item) => sum + cents(item.mxn), 0) / 100);
-    const { usd, mxn, balanced, implied_exchange: exchange } = view.cash_rows.settled_balance || view.cash_rows.balance || view.balance;
+    const { received, settled_balance, submission, approval, ready } = view.cash_rows;
+    $("#er-received").innerHTML = pairHTML(received.usd, received.mxn);
+    const { usd, mxn, balanced, implied_exchange: exchange } = settled_balance;
     const u = cents(usd), m = cents(mxn);
     const reimbursement = u <= 0 && m <= 0 && (u < 0 || m < 0);
     const label = reimbursement ? "Reimbursement due" : "Remaining";
@@ -154,12 +148,30 @@
     $("#er-balance").innerHTML = amounts;
     $("#er-bar-balance").innerHTML = amounts;
     let text = "";
-    if (balanced && view.cash_rows.ready) text = t("Everything is accounted for.");
+    if (balanced) text = t("Cash balances.");
     else if (exchange) text = t("You spent more pesos than you received and have dollars left. Your administrator will settle the exchange.");
     else if (u <= 0 && m <= 0) text = t("You spent more than you received.");
     else if (u < 0 || m < 0) text = t("Explain the difference below.");
     $("#er-balance-help").textContent = text;
+    const checklist = (title, items) => items.length ? `<section><strong>${esc(t(title))}</strong>
+      ${items.map(({ code, reference, cash, row_id, url }) => {
+        const label = esc([reference, cashI18n.task(code)].filter(Boolean).join(": "));
+        return url ? `<a href="${esc(url)}">${label}</a>` :
+          `<button type="button" class="text-button" ${cash ? `data-cash="${esc(cash)}"` : `data-id="${esc(row_id)}"`}>${label}</button>`;
+      }).join("")}</section>` : "";
+    const pending = submission.requirements;
+    $("#er-tasks").innerHTML = checklist("Before submitting", pending) +
+      checklist("Before approval", approval.requirements.filter(item => !pending.some(other =>
+        item.code === other.code && item.row_id === other.row_id && item.cash === other.cash))) +
+      (ready ? esc(t("Ready to approve")) : submission.available && !pending.length ? esc(t("Ready to submit")) : "");
   }
+
+  $("#er-tasks").addEventListener("click", event => {
+    const task = event.target.closest("button");
+    if (!task) return;
+    if (task.dataset.cash) openSettlement(task.dataset.cash);
+    else { openId = task.dataset.id; renderRows(); }
+  });
 
   const cashPanel = currency => currency === "mxn" ? $("#er-cash-difference") : $("#er-cash-difference-usd");
   const cashField = (currency, id) => cashPanel(currency).querySelector(`[data-cash="${id}"]`);
@@ -233,6 +245,8 @@
   }
 
   function rowTitle(row) {
+    if (row.rounding) return t("Cash rounding");
+    if ("purchases" in row) return t("Purchase log");
     return [row.vendor, row.purpose].filter(Boolean).join(" · ") || t("New receipt");
   }
 
@@ -240,12 +254,8 @@
     if (row.posted) return [`<span class="status-pill success">${esc(t("Approved"))}</span>`];
     const flags = [];
     if (row.admin_note) flags.push(`<span class="status-pill warning">${esc(t("Needs correction"))}</span>`);
-    if (!row.rounding && !row.document && !row.no_receipt_reason) flags.push(`<span class="er-flag">${esc(t("No receipt"))}</span>`);
-    else if (!row.rounding && !row.document) flags.push(`<span class="er-flag">${esc(t("Needs statement"))}</span>`);
-    const lines = row.splits.length ? row.splits : [row];
-    if (lines.some(line => !line.class_code || !line.expense_account)) {
-      flags.push(`<span class="er-flag">${esc(t("Needs codes"))}</span>`);
-    }
+    const task = (admin ? view.cash_rows.approval : view.cash_rows.submission).requirements.find(item => item.row_id === row.id);
+    if (task) flags.push(`<span class="er-flag">${esc(cashI18n.task(task.code))}</span>`);
     return flags;
   }
 
@@ -269,7 +279,7 @@
   }
 
   function localRow(row) {
-    const hidden = deferred?.kind === "receipt" && deferred.id === row.id
+    const hidden = deferred?.id === row.id
       ? { document: null, document_id: null, document_kind: undefined } : {};
     return { ...row, ...saves.get(row.id)?.draft, ...hidden };
   }
@@ -279,8 +289,24 @@
     return `<li class="er-row er-row-ledger"><div class="er-row-summary"><span class="er-check"></span><button type="button" class="er-row-open" data-cash-row="${esc(key)}" aria-haspopup="dialog"><span class="er-thumb" aria-hidden="true">${esc(symbol)}</span><span class="er-row-text"><strong>${esc(label)}</strong><small>${esc(meta)}</small></span><span class="er-row-amounts"><span>USD ${esc(cashMoney(usd))}</span><span>MXN ${esc(cashMoney(mxn))}</span></span><span class="er-row-flags">${status ? `<span class="er-flag">${esc(status)}</span>` : ""}</span><span class="er-row-chevron">›</span></button></div></li>`;
   }
 
-  function historyEntry(html, { date = "", sequence = null, order = 0 } = {}) {
-    return { html, sortDate: date || "", sequence, order };
+  function historyEntry({ row_id, cash }) {
+    const { initial, advances, stages, log, voucher_documents } = view.cash_rows;
+    if (row_id) return `<li class="er-row${openId === row_id ? " open" : ""}"
+      data-row="${esc(row_id)}">${summaryHTML(localRow(rowById(row_id)))}</li>`;
+    if (cash === "voucher") return specialRow(cash, t("Voucher"), vid, initial.date,
+      initial.usd, initial.mxn, admin && !voucher_documents.length ? t("Needs signed voucher") : "");
+    if (cash === "log") return specialRow(cash, t("Purchase log"), "", "", log.usd, log.mxn, "", "☷");
+    if (cash.startsWith("lost:")) {
+      const row = rowById(cash.slice(5));
+      return specialRow(cash, t("Missing cash"), row.purpose, "", row.usd, row.mxn, "", "");
+    }
+    const stage = stages.find(item => item.kind === cash);
+    const item = stage || advances.find(item => item.addendum_id === cash);
+    const returned = item.kind === "return";
+    return specialRow(cash, t(returned ? "Cash return" : stage || item.settlement ? "Reimbursement" : "Additional cash"),
+      item.paper_id || item.addendum_id, item.date, item.usd, item.mxn,
+      stage ? stageLabel(stage) : admin && item.status !== "complete" ? t("Needs signed addendum") : "",
+      returned ? "←" : "→");
   }
 
   function renderHistoryList() {
@@ -289,80 +315,8 @@
     const focusedKey = focused?.dataset?.cashRow;
     const focusedControl = focused?.matches?.("[data-select]") ? "[data-select]"
       : focused?.matches?.(".er-row-open") ? ".er-row-open" : null;
-    const shown = receiptRows().filter(row => !(deferred?.kind === "row" && deferred.id === row.id));
-    const entries = [];
-
-    // Recorded movements use the ledger's date and same-day sequence. Unposted
-    // rows have no sequence yet and follow recorded movements on the same date.
-    const initial = view.activity.find(item => item.kind === "signout");
-    if (initial)
-      entries.push(historyEntry(
-        specialRow("voucher", t("Voucher"), vid, initial.date, initial.usd, initial.mxn,
-          view.cash_rows.voucher_documents.length > 0 ? "" : t("Needs signed voucher")),
-        { date: initial.date, sequence: initial.same_day_seq }));
-    view.cash_rows.advances.forEach((advance, index) => {
-      const movement = view.activity.find(item => item.addendum_id === advance.addendum_id);
-      entries.push(historyEntry(
-        specialRow(
-          advance.addendum_id,
-          t(advance.kind === "return"
-            ? "Cash return"
-            : advance.settlement
-              ? "Reimbursement"
-              : "Additional cash"),
-          advance.addendum_id,
-          advance.date,
-          advance.usd,
-          advance.mxn,
-          advance.status === "complete" ? "" : t("Needs signed addendum"),
-          advance.kind === "return" ? "←" : "→",
-        ),
-        { date: advance.date, sequence: movement?.same_day_seq, order: 10 + index }));
-    });
-    shown.forEach((row, index) => {
-      const shownRow = localRow(row);
-      const movement = row.posted && view.activity.find(item => item.receipt_id === row.posted.receipt_id);
-      entries.push(historyEntry(
-        `<li class="er-row${openId === row.id ? " open" : ""}"
-          data-row="${esc(row.id)}">${summaryHTML(shownRow)}</li>`,
-        { date: shownRow.date, sequence: movement?.same_day_seq, order: 1000 + index }));
-    });
-
-    // Working paper and future movements follow the cash that has moved.
-    for (const stage of (admin && view.cash_rows.settlement_review ? view.cash_rows.stages : []))
-      entries.push(historyEntry(
-        specialRow(
-          stage.kind,
-          t(stage.kind === "positive" ? "Reimbursement" : "Cash return"),
-          stage.paper_id || "",
-          stage.date,
-          stage.usd,
-          stage.mxn,
-          stageLabel(stage),
-          stage.kind === "return" ? "←" : "→",
-        ),
-        { order: 4000 }));
-    if (view.cash_rows.log) {
-      const log = view.cash_rows.log;
-      entries.push(historyEntry(
-        specialRow("log", t("Purchase log"), "", "", log.usd, log.mxn, "", "☷"),
-        { order: 5000 }));
-    }
-    for (const row of view.rows.filter(item => item.kind === "discrepancy"))
-      entries.push(historyEntry(
-        specialRow(`lost:${row.id}`, t("Missing cash"), row.purpose, "",
-          row.usd, row.mxn, "", ""),
-        { order: 6000 }));
-
-    entries.sort((a, b) => {
-      if (a.sortDate !== b.sortDate)
-        return a.sortDate ? (b.sortDate ? (a.sortDate < b.sortDate ? -1 : 1) : -1) : 1;
-      const aSequence = a.sequence ?? Infinity, bSequence = b.sequence ?? Infinity;
-      if (aSequence !== bSequence) return aSequence < bSequence ? -1 : 1;
-      return a.order - b.order;
-    });
     const list = $("#er-rows");
-    list.innerHTML = entries.map(entry => entry.html).join("");
+    list.innerHTML = view.entries.map(historyEntry).join("");
     // Saves can finish after a row has been focused (for example while closing
     // the tray), so put focus back on the same control after rebuilding.
     const restored = focusedRow && focusedControl
@@ -371,9 +325,9 @@
         ? list.querySelector(`[data-cash-row="${CSS.escape(focusedKey)}"]`)
         : null;
     restored?.focus({ preventScroll: true });
-    $("#er-empty").hidden = shown.length > 0;
-    root.querySelector(".er-summary").classList.toggle("stale", deferred?.kind === "row");
+    $("#er-empty").hidden = receiptRows().length > 0 || Boolean(view.cash_rows.log);
     $("#er-add").hidden = !view.can_edit;
+    if (admin) $("#er-cash-actions").hidden = !view.can_edit;
 
     const selectable = receiptRows().filter(editable);
     root.querySelector(".er-select-all").hidden = selectable.length < 2;
@@ -421,6 +375,7 @@
       return `<div class="er-receipt">${viewer}
         ${disabled ? "" : `<span class="er-receipt-tools">
           <button type="button" class="text-button" data-attach="replace">${esc(t("Replace"))}</button>
+          ${admin ? `<button type="button" class="text-button" data-release>${esc(t("Return to inbox"))}</button>` : ""}
           <button type="button" class="text-button danger" data-remove-receipt>${esc(t("Remove"))}</button></span>`}
       </div>`;
     }
@@ -445,8 +400,9 @@
     const remove = disabled ? "" : `<button type="button" class="text-button danger" data-delete>${esc(t("Delete row"))}</button>`;
     return `<div class="er-editor">${correction}
       ${receiptHTML(row, disabled)}
-      ${cashRowFields.html(row, { t, codes: view.options, disabled: Boolean(disabled),
-        show: { project: admin } })}
+      ${cashRowFields.html(row.rounding ? { ...row, purpose: rowTitle(row) } : row, {
+        t, codes: view.options, disabled: Boolean(disabled),
+        show: { project: admin, optionalCodes: !admin } })}
       ${adminNote}
       <p class="er-editor-tools">${remove}</p>
     </div>`;
@@ -465,6 +421,7 @@
     const tray = $("#er-tray");
     const row = openId && rowById(openId);
     if (!row) {
+      openId = null;
       tray.querySelectorAll(".undo-toast").forEach(toast => document.body.append(toast));
       if (tray.open) tray.close();
       document.documentElement.classList.remove("er-tray-open");
@@ -472,6 +429,10 @@
       return;
     }
     const scroll = tray.open ? $(".er-tray-body").scrollTop : 0;
+    // Pin edits to the revision displayed in this tray. A response to a
+    // different save can refresh the report behind it.
+    const entry = rowSave(row.id);
+    if (!entry.draft && deferred?.id !== row.id) entry.rev = row.rev;
     $("#er-tray-reference").textContent = [receiptNumber(row), vid].filter(Boolean).join(" · ");
     $("#er-tray-title").textContent = rowTitle(localRow(row));
     $("#er-tray-editor").innerHTML = editorHTML(localRow(row));
@@ -496,8 +457,11 @@
   function collect(id) {
     const editor = editorOf(id);
     const value = name => editor.querySelector(`[name="${name}"]`)?.value ?? "";
-    if (rowById(id).rounding) return {class_code: value("class_code"), expense_account: value("expense_account")};
-    return { kind: "expense", ...cashRowFields.collect(editor), no_receipt_reason: value("no_receipt_reason") };
+    if (rowById(id)?.rounding) return {class_code: value("class_code"), expense_account: value("expense_account")};
+    const fields = { kind: "expense", ...cashRowFields.collect(editor) };
+    const explanation = editor.querySelector('[name="no_receipt_reason"]');
+    if (explanation) fields.no_receipt_reason = explanation.value;
+    return fields;
   }
 
   function wireEditor(id) {
@@ -532,7 +496,7 @@
         catch (error) { message(errorText(error)); }
       }
       else if (target.matches("[data-remove-receipt]")) removeReceipt(id);
-      else if (target.matches("[data-delete]")) deleteRow(id);
+      else if (target.matches("[data-release], [data-delete]")) changeReceipt(id, target.matches("[data-release]"));
     });
   }
 
@@ -559,34 +523,29 @@
     refreshSaveState();
   }
 
-  // Send the latest local values until none are left. Drafts are working data
-  // until approval, so a save needs no retry safety: a failed save keeps its
-  // values, says so, and goes again with the next edit or "Try again". Rows,
-  // the report note, and the cash fields all save this way.
-  async function drain(entry, { validate = () => {}, body, send, saved }) {
+  // Keep edits until acknowledged. Replay a lost request with its original ID
+  // before sending newer edits; never resolve a conflict by overwriting a row.
+  async function drain(entry, { validate = () => {}, body, send, saved, revision }) {
     window.clearTimeout(entry.timer);
     entry.timer = null;
     if (entry.running) return entry.running;
     entry.running = (async () => {
       while (entry.draft) {
-        const current = entry.draft;
-        validate(current);
-        entry.draft = null;
+        if (!entry.unanswered) validate(entry.draft);
+        const request = entry.unanswered || { draft: entry.draft, payload: body(entry.draft) };
         try {
-          accept(await send(body(current)));
-        } catch (error) {
-          entry.draft = { ...current, ...entry.draft };  // keep edits made meanwhile
-          // A save whose reply was lost (common on a phone) has usually landed
-          // and moved the row on; take the current report and send once more.
-          if (error.status === 409 && entry.unanswered) {
-            entry.unanswered = false;
-            accept(await api("/api/report"));
-            continue;
+          const next = await send(request.payload);
+          if (revision && revision(next) !== request.payload.rev + 1) {
+            throw Object.assign(new Error(changedElsewhere()), { status: 409 });
           }
-          entry.unanswered = !error.status;
+          if (revision) entry.rev = request.payload.rev + 1;
+          accept(next);
+        } catch (error) {
+          entry.unanswered = !error.status || error.status >= 500 ? request : null;
           throw error;
         }
-        entry.unanswered = false;
+        entry.unanswered = null;
+        if (entry.draft === request.draft) entry.draft = null;
         entry.failed = false;
         saved();
       }
@@ -605,17 +564,21 @@
   }
 
   async function flush(id, fields = null) {
-    if (deferred?.kind === "receipt" && deferred.id === id) await settleDeferred();
+    if (deferred?.id === id) await settleDeferred();
     const entry = rowSave(id);
     if (fields) remember(entry, fields);
     return drain(entry, {
       validate(current) {
         if (!rowById(id)) throw Object.assign(new Error(changedElsewhere()), { status: 409 });
-        if (cashRowFields.invalid(current)) throw new Error(t("Enter amounts with at most two decimal places."));
+        if (cashRowFields.invalid(current)) throw new Error("Enter amounts with at most two decimal places.");
       },
-      body: current => ({ submission_id: cashUUID(), rev: rowById(id).rev, ...current }),
+      revision: next => next.rows.find(row => row.id === id)?.rev,
+      body: current => ({ submission_id: cashUUID(), rev: entry.rev ?? rowById(id).rev, ...current }),
       send: body => api(`/api/rows/${encodeURIComponent(id)}`, { method: "PATCH", body }),
-      saved: () => afterSave(),
+      saved: () => {
+        if (selected.has(id)) selected.set(id, entry.rev);
+        afterSave();
+      },
     });
   }
 
@@ -638,8 +601,14 @@
     renderCashDifference();
     renderActions();
     renderBulk();
-    renderSettlementRows();
-    if (!allSaves().some(entry => entry.failed)
+    renderHistoryList();
+    // An unrelated save can reveal a deletion while the tray is still open.
+    // Leave the displayed values visible, but stop editing the missing row.
+    if ((openId && !rowById(openId)) ||
+        ($(".log-codes, .log-purchase") && logSave.row_id !== view.cash_rows.log?.row_id)) {
+      $("#er-tray-editor").querySelectorAll("input, select, textarea, button").forEach(el => { el.disabled = true; });
+      message(t("This row was deleted on another screen. Reload the page."));
+    } else if (!allSaves().some(entry => entry.failed)
         && $("#er-message").classList.contains("danger")) message("");
   }
 
@@ -654,7 +623,7 @@
     } catch (error) { message(errorText(error)); }
   }
 
-  /* ---- deferred deletes ------------------------------------------------------ */
+  /* ---- receipt Undo and confirmed row actions -------------------------------- */
 
   function settleDeferred() {
     const current = deferred;
@@ -663,17 +632,18 @@
     return Promise.resolve(current.toast.settle());
   }
 
-  async function defer(next, text) {
-    await settleDeferred();
-    deferred = { ...next };
-    deferred.toast = cashUndoToast({ text: t(text), undoLabel: t("Undo"),
+  async function removeReceipt(id) {
+    try { await settleDeferred(); }
+    catch (_) { return; }
+    // Inputs already capture their own edits. Undo must not create a row edit.
+    deferred = { id };
+    deferred.toast = cashUndoToast({ text: t("Receipt removed"), undoLabel: t("Undo"),
       container: openId ? $("#er-tray") : document.body,
-      onUndo: () => { const undone = deferred; deferred = null; undone.restore?.(); renderRows(); },
+      onUndo: () => { deferred = null; renderRows(); },
       onExpire: () => {
-        const current = deferred;
-        if (!current) return;
         deferred = null;
-        const operation = Promise.resolve().then(() => current.commit());
+        if (!rowById(id)) return;
+        const operation = flush(id, { document_id: null }).then(renderRows);
         committingDeletion = operation;
         refreshSaveState();
         // Handle timer-triggered failures as well as callers awaiting settle.
@@ -684,54 +654,40 @@
         });
         return operation;
       } });
+    renderRows();
   }
 
-  async function deleteRow(id) {
-    try { await settleDeferred(); }
-    catch (_) { return; } // The failed deletion has already shown its error.
-    const stash = saves.get(id);
-    if (stash) { window.clearTimeout(stash.timer); stash.timer = null; }
-    saves.delete(id);
-    selected.delete(id);
-    if (openId === id) openId = null;
-    await defer({
-      kind: "row", id,
-      restore: () => { if (stash) { saves.set(id, stash); if (hasUnsaved(stash)) schedule(id, 0); } },
-      commit: async () => {
-        await flushEdits();
-        const row = rowById(id);
-        if (!row) return;
-        accept(await api(`/api/rows/${encodeURIComponent(id)}`, { method: "DELETE",
-          body: { submission_id: cashUUID(), rev: row.rev } }));
-        render();
-      },
-    }, "Row deleted");
-    renderRows();
-    refreshSaveState();
-  }
+  const confirmRow = (row, action) => cashConfirm(`${receiptNumber(row)} · ${t(action)}?`, {
+    message: rowTitle(row), confirmLabel: t(action), cancelLabel: t("Cancel"), danger: true,
+  });
 
-  async function removeReceipt(id) {
-    try { await settleDeferred(); }
-    catch (_) { return; }
-    if (editorOf(id)) remember(rowSave(id), collect(id));
-    await defer({
-      kind: "receipt", id,
-      commit: async () => {
-        if (editorOf(id)) remember(rowSave(id), collect(id));
-        await flush(id, { document_id: null });
-        renderRows();
-      },
-    }, "Receipt removed");
-    renderRows();
+  async function changeReceipt(id, release) {
+    if (!await confirmRow(rowById(id), release ? "Return to inbox" : "Delete row")) return;
+    const editor = $("#er-tray-editor");
+    editor.inert = true;
+    let operation;
+    try {
+      await flushAll();
+      const entry = logSave.row_id === id ? logSave : rowSave(id);
+      const body = { submission_id: cashUUID(), rev: entry.rev ?? rowById(id).rev };
+      if (release) body.return_to_inbox = true;
+      operation = api(`/api/rows/${encodeURIComponent(id)}`, { method: release ? "PATCH" : "DELETE", body });
+      committingDeletion = operation;
+      refreshSaveState();
+      accept(await operation);
+      if (!release) saves.delete(id);
+      else if (selected.has(id)) selected.set(id, body.rev + 1);
+      render();
+    } catch (error) { message(errorText(error)); }
+    finally {
+      if (committingDeletion === operation) committingDeletion = null;
+      editor.inert = false;
+      refreshSaveState();
+    }
   }
 
   async function flushAll() {
     await settleDeferred();
-    await flushEdits();
-  }
-
-  // A deletion uses this too, without waiting for its own pending operation.
-  async function flushEdits() {
     // Keep draining until edits made during an awaited request are saved too.
     while (allSaves().some(hasUnsaved)) {
       for (const [id, entry] of saves) {
@@ -746,10 +702,7 @@
     return drain(noteSave, {
       body: current => ({ submission_id: cashUUID(), ...current }),
       send: body => api("/api/report", { method: "PATCH", body }),
-      saved: () => {
-        renderActions();
-        if (!allSaves().some(entry => entry.failed)) message("");
-      },
+      saved: afterSave,
     });
   }
 
@@ -780,13 +733,13 @@
   }
 
   async function loadAttachInbox() {
-    const { documents } = await cashApi("/api/documents/inbox");
-    const ready = documents.filter(document => !cashDocumentPending(document));
+    const ready = cashReadyDocuments(await cashInbox());
     root.querySelector(".er-attach-inbox").hidden = !ready.length;
     $("#er-attach-inbox").innerHTML = ready.map(document => `<li>
       <button type="button" class="text-button" data-inbox="${esc(document.document_id)}">${esc(
         document.display_name || document.document_id)}</button>
-      <small>${esc(document.page_count || "?")} page(s)</small></li>`).join("");
+      <small>${esc(t(document.page_count === 1 ? "{count} page" : "{count} pages",
+        { count: document.page_count || "?" }))}</small></li>`).join("");
   }
 
   async function attachDocument(documentId) {
@@ -800,7 +753,7 @@
         : ["statement", "log"].includes(mode) ? mode : null;
       await flush(rowId, kind ? { document_id: documentId, document_kind: kind } : { document_id: documentId });
       renderRows();
-      }
+    }
     closeAttach();
   }
 
@@ -868,14 +821,14 @@
       ["#er-bulk-account", view.options.expense_accounts, "account_id"]]) {
       const select = $(id);
       if (select.options.length !== list.length + 1) {
-        select.innerHTML = `<option value="">${esc(t("Leave unchanged"))}</option>` + list.map(item =>
+        select.innerHTML = `<option value="" data-i18n="Leave unchanged">${esc(t("Leave unchanged"))}</option>` + list.map(item =>
           `<option value="${esc(item[key])}">${esc(item.name)} · ${esc(item[key])}</option>`).join("");
       }
     }
   }
 
   async function applyBulk() {
-    const body = { submission_id: cashUUID(), row_ids: [...selected] };
+    const body = { submission_id: cashUUID(), row_ids: [...selected.keys()] };
     if ($("#er-bulk-class").value) body.class_code = $("#er-bulk-class").value;
     if ($("#er-bulk-account").value) body.expense_account = $("#er-bulk-account").value;
     if (!body.class_code && !body.expense_account) {
@@ -884,6 +837,11 @@
     }
     try {
       await flushAll();
+      if (body.row_ids.some(id => !selected.has(id))) {
+        message(t("These records changed. Reload the page before trying again."));
+        return;
+      }
+      body.row_revs = Object.fromEntries(body.row_ids.map(id => [id, selected.get(id)]));
       accept(await api("/api/rows/codes", { method: "POST", body }));
       selected.clear();
       render();
@@ -894,19 +852,18 @@
   /* ---- report actions -------------------------------------------------------------- */
 
   function renderActions() {
-    const pending = pendingRows().length;
     const submitted = view.status === "submitted";
     const show = (id, visible) => { const button = $(id); if (button) button.hidden = !visible; };
     show("#er-guide", !admin && view.can_edit);
-    show("#er-submit", view.can_edit && !submitted);
+    show("#er-submit", view.cash_rows.submission.available);
     show("#er-print-statements", view.can_edit && view.rows.some(row => row.kind === "expense" && !("purchases" in row)
       && !row.rounding && !row.posted && !row.document && row.no_receipt_reason && row.receipt_reference));
     show("#er-print-log", view.can_edit && !view.cash_rows.log && !logRow());
     renderLogScans();
     $("#er-submit").textContent = t(view.review.summary ? "Submit corrections" : "Submit report");
     show("#er-reopen", !admin && submitted && !view.read_only);
-    show("#er-approve", admin && !view.read_only && view.cash_rows.settlement_review);
-    show("#er-approve-summary", admin && !view.read_only && view.cash_rows.settlement_review && view.cash_rows.ready);
+    show("#er-approve", view.cash_rows.approval.available);
+    show("#er-approve-summary", view.cash_rows.ready);
     if (admin) $("#er-approve").disabled = !view.cash_rows.ready;
     show("#er-corrections", admin && !view.read_only && submitted);
   }
@@ -925,15 +882,14 @@
   }
 
 
-  function openNewRow(type = "") {
+  function openCashActions(type = "") {
     leaveOpenRow();
     openId = null;
     const tray = $("#er-tray");
-    $("#er-tray-title").textContent = t("Add row");
+    $("#er-tray-title").textContent = t("Cash actions");
     $("#er-tray-reference").textContent = vid;
     const options = [
       ["", "Type"],
-      ["expense", "Expense"],
       ["positive", "Add cash"],
       ["return", "Cash return"],
     ];
@@ -945,10 +901,7 @@
       (type
         ? `<form data-new-addendum><div class="form-grid two"><label>${esc(t("Date"))}<input name="date" type="date" value="${cashToday()}" required></label>${reasonField}<label>USD<input name="usd" inputmode="decimal" min="0"></label><label>MXN<input name="mxn" inputmode="decimal" min="0"></label><label>${esc(t("Approver name"))}<input name="approver_name" readonly maxlength="60" value="${esc(root.dataset.approver || "")}"></label></div><output role="status"></output><div class="er-row-tools"><button type="submit" class="btn primary">${esc(t("Save"))}</button><button type="submit" class="btn" value="print">${esc(t("Save and print addendum"))}</button></div></form>`
         : "");
-    $("[data-row-type]").onchange = (event) =>
-      event.target.value === "expense"
-        ? addRow()
-        : openNewRow(event.target.value);
+    $("[data-row-type]").onchange = event => openCashActions(event.target.value);
     const form = $("[data-new-addendum]");
     if (form)
       form.onsubmit = async (event) => {
@@ -987,22 +940,18 @@
   const stageLabel = (stage) =>
     t(stage.status === "filed" ? "Complete" : "Needs signed addendum");
 
-  // Kept for callers that only need the list refreshed; the tray and bulk
-  // controls are already current, and re-rendering the tray would disturb typing.
-  function renderSettlementRows() {
-    renderHistoryList();
-  }
+  const logIdentity = () => ({ row_id: logSave.row_id, rev: logSave.rev });
+
   async function flushLog() {
     return drain(logSave, {
-      body: (current) => ({ ...current, rev: view.cash_rows.log.rev }),
+      revision: next => next.cash_rows.log?.row_id === logSave.row_id ? next.cash_rows.log.rev : null,
+      body: current => ({ ...current, submission_id: cashUUID(), ...logIdentity() }),
       send: (body) =>
         cashApi(`/${vid}/api/purchase-log`, { method: "PATCH", body }),
       saved: () => {
-        renderSummary();
-        renderActions();
-        renderSettlementRows();
+        afterSave();
         const total = $("[data-log-total]");
-        if (total)
+        if (total && view.cash_rows.log?.row_id === logSave.row_id)
           total.textContent = pair(
             view.cash_rows.log.usd,
             view.cash_rows.log.mxn,
@@ -1016,6 +965,7 @@
     const log = view.cash_rows.log,
       doc = log?.document,
       candidate = log?.matched_document;
+    if (!logSave.draft) Object.assign(logSave, { row_id: log.row_id, rev: log.rev });
     const draft = structuredClone(logSave.draft || log);
     const locked = !view.can_edit || !!log.posted;
     const items = draft.items || [];
@@ -1040,7 +990,8 @@
       <div class="er-row-calculation"><strong>${esc(t("Total"))}</strong><strong data-log-total>${esc(pair(log.usd, log.mxn))}</strong></div>
       <fieldset class="log-codes" ${locked ? "disabled" : ""}><div class="form-grid two"><label>${esc(t("Class code"))}<select name="class_code">${optionList(view.options.classes, "class_code", draft.class_code)}</select></label><label>${esc(t("Account code"))}<select name="expense_account">${optionList(view.options.expense_accounts, "account_id", draft.expense_account)}</select></label></div></fieldset>
       <div class="er-row-tools"><a class="btn" data-print-log href="/${vid}/purchase-log" target="_blank" rel="noopener">${esc(t("Print purchase log"))}</a>${locked ? "" : `<button class="btn" data-log-upload>${esc(t("Attach signed purchase log"))}</button><input type="file" data-log-file accept="application/pdf,image/*" hidden>`}</div>
-      ${doc ? `<a class="er-row-document" href="${esc(doc.stream_url)}" ${cashPageViewer.attrs(doc)}>${esc(doc.display_name)}</a>` : ""}
+      ${doc ? `<a class="er-row-document" href="${esc(doc.stream_url)}" ${cashPageViewer.attrs(doc)}>${esc(doc.display_name)}</a>
+        ${admin && !locked ? `<button class="text-button" data-log-release>${esc(t("Return to inbox"))}</button>` : ""}` : ""}
       ${candidate ? `<div class="er-row-tools"><a class="er-row-document" href="${esc(candidate.stream_url)}" ${cashPageViewer.attrs(candidate)}>${esc(candidate.display_name)}</a>${admin && !locked ? `<button class="btn" data-file-matched>${esc(t("File signed copy"))}</button>` : ""}</div>` : ""}
       ${locked ? "" : `<button class="text-button danger" data-log-delete>${esc(t("Delete row"))}</button>`}`;
     } else {
@@ -1168,6 +1119,7 @@
           await flushAll();
           const formData = new FormData();
           formData.append("files", input.files[0]);
+          for (const [key, value] of Object.entries(logIdentity())) formData.append(key, value);
           accept(
             await cashApi(`/${vid}/api/purchase-log`, {
               method: "POST",
@@ -1189,7 +1141,7 @@
           accept(
             await cashApi(`/${vid}/api/purchase-log`, {
               method: "POST",
-              body: { attach_matched: true },
+              body: { ...logIdentity(), attach_matched: candidate.document_id },
             }),
           );
           render();
@@ -1198,23 +1150,8 @@
           message(errorText(e));
         }
       };
-    const remove = $("[data-log-delete]");
-    if (remove)
-      remove.onclick = async () => {
-        try {
-          await flushAll();
-          accept(
-            await cashApi(`/${vid}/api/purchase-log`, {
-              method: "DELETE",
-              body: {},
-            }),
-          );
-          closeTray();
-          render();
-        } catch (e) {
-          message(errorText(e));
-        }
-      };
+    $("[data-log-delete]")?.addEventListener("click", () => changeReceipt(log.row_id, false));
+    $("[data-log-release]")?.addEventListener("click", () => changeReceipt(log.row_id, true));
     if (!$("#er-tray").open) $("#er-tray").showModal();
     document.documentElement.classList.add("er-tray-open");
     $(".er-tray-body").scrollTop = 0;
@@ -1284,11 +1221,9 @@
       body = admin
         ? `<div class="er-row-tools"><a class="btn" href="${print}" target="_blank">${esc(t(advance ? "Print addendum" : "Print voucher"))}</a></div>`
         : "";
-      if (advance?.document)
-        body += `<a class="er-row-document" href="${esc(advance.document.stream_url)}" ${cashPageViewer.attrs(advance.document, advance.addendum_id)}>${esc(advance.addendum_id)}</a>`;
     }
     if (!stage) {
-      const item = advance || view.activity.find((x) => x.kind === "signout");
+      const item = advance || view.cash_rows.initial;
       const detail = advance?.reason || item?.detail || "";
       const reasonField = advance?.kind === "return"
         ? ""
@@ -1301,7 +1236,6 @@
           ? [advance.document]
           : []
         : view.cash_rows.voucher_documents;
-      body = body.replace(/<a class="er-row-document"[^>]*>.*?<\/a>/g, "");
       const candidate = advance
         ? advance.matched_document
         : view.cash_rows.voucher_candidate;
@@ -1401,7 +1335,7 @@
           accept(
             await cashApi(`/${vid}/api/settlement/file/${key}`, {
               method: "POST",
-              body: { document_id: stage.matched_document.document_id },
+              body: { document_id: stage.matched_document.document_id, paper_id: stage.paper_id },
             }),
           );
           render();
@@ -1416,6 +1350,7 @@
         await flushAll();
         const formData = new FormData();
         formData.append("files", blob, name);
+        formData.append("paper_id", stage.paper_id);
         accept(
           await cashApi(`/${vid}/api/settlement/file/${key}`, {
             method: "POST",
@@ -1482,8 +1417,8 @@
     if (special) { openSettlement(special.dataset.cashRow); return; }
     if (event.target.matches("[data-select]")) {
       const id = event.target.closest(".er-row").dataset.row;
-      if (event.target.checked) selected.add(id); else selected.delete(id);
-      $("#er-select-all").checked = view.rows.filter(row => editable(row) && row.kind === "expense")
+      if (event.target.checked) selected.set(id, rowById(id).rev); else selected.delete(id);
+      $("#er-select-all").checked = receiptRows().filter(editable)
         .every(row => selected.has(row.id));
       renderBulk();
       return;
@@ -1499,7 +1434,7 @@
     leaveOpenRow();
     selected.clear();
     if (event.target.checked) {
-      view.rows.filter(row => editable(row) && row.kind === "expense").forEach(row => selected.add(row.id));
+      receiptRows().filter(editable).forEach(row => selected.set(row.id, row.rev));
     }
     renderRows();
   });
@@ -1507,7 +1442,8 @@
   $('#er-print-log').addEventListener('click',async()=>{
     try{await flushAll();accept(await cashApi(`/${vid}/api/purchase-log`,{method:'POST',body:{}}));render();openPurchaseLog()}catch(e){message(errorText(e))}
   });
-  $("#er-add").addEventListener("click", () => admin ? openNewRow() : addRow());
+  $("#er-add").addEventListener("click", addRow);
+  $("#er-cash-actions")?.addEventListener("click", () => openCashActions());
   $("#er-attach-go").addEventListener("click", attachStaged);
   $("#er-log-scans")?.addEventListener("click", async event => {
     const button = event.target.closest("[data-log-scan]");
@@ -1583,20 +1519,15 @@
     leaveOpenRow();
     render();
   });
-  // Leaving during the undo window commits the pending delete, not loses it.
+  // Leaving during the Undo window commits the pending receipt removal.
   window.addEventListener("pagehide", () => {
     if (!deferred) return;
-    const { kind, id } = deferred;
+    const { id } = deferred;
     const row = rowById(id);
     if (!row) return;
-    const body = { submission_id: cashUUID(), rev: row.rev };
-    if (kind === "row") {
-      cashApi(`/${vid}/api/rows/${encodeURIComponent(id)}`, { method: "DELETE", body, keepalive: true })
-        .catch(() => {});
-    } else {
-      cashApi(`/${vid}/api/rows/${encodeURIComponent(id)}`, { method: "PATCH",
-        body: { ...body, document_id: null }, keepalive: true }).catch(() => {});
-    }
+    const body = { submission_id: cashUUID(), rev: rowSave(id).rev ?? row.rev };
+    cashApi(`/${vid}/api/rows/${encodeURIComponent(id)}`, { method: "PATCH",
+      body: { ...body, document_id: null }, keepalive: true }).catch(() => {});
   });
   window.addEventListener("beforeunload", event => {
     const unsaved = committingDeletion || allSaves().some(hasUnsaved);

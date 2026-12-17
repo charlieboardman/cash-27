@@ -89,6 +89,11 @@ def test_download_warns_about_unallocated_expense(app, client, csrf):
     assert response.headers["X-Report-Unallocated"] == "1"
     assert client.get("/api/export/transactions.csv?fy=2028"
                       ).headers["X-Report-Unallocated"] == "0"
+    base = "/api/export/transactions.csv?export_type=cash_ledger&fy=2027"
+    day = client.get(base + "&start=2026-09-02&end=2026-09-02")
+    [row] = csv.DictReader(io.StringIO(day.data.decode()))
+    assert row["date"] == "2026-09-02"
+    assert client.get(base + "&start=2026-09-03&end=2026-09-02").status_code == 400
 
 
 @pytest.mark.parametrize("fy", ["27", "abc", "1999"])

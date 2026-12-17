@@ -7,6 +7,7 @@
 <title>{% block title %}Cash{% endblock %}</title>
 {% include '_app_head.html' %}
 <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
+<script src="/static/js/i18n.js?v={{ asset_version }}"></script>
 <script src="/static/js/common.js?v={{ asset_version }}"></script>
 <script src="/static/js/page-viewer.js?v={{ asset_version }}"></script>
 <link rel="stylesheet" href="/static/css/code-picker.css?v={{ asset_version }}">
@@ -17,33 +18,35 @@
 <body{% if session.get("admin") %} class="admin-shell"{% endif %}>
 {% if session.get("admin") %}
 {% set nav_path = request.path %}
-<a class="skip-link" href="#main-content">Skip to content</a>
-<nav class="topnav" aria-label="Main">
+<a class="skip-link" href="#main-content" data-i18n>Skip to content</a>
+<nav class="topnav" aria-label="Main" data-i18n-aria-label>
   <span class="brand"><span class="brand-mark">{{ icon('wallet') }}</span><span class="brand-label">Cash</span></span>
-  <a class="mobile-top-action btn primary" href="/transactions/new" aria-label="New transaction">{{ icon('plus') }}<span>New</span></a>
+  <a class="mobile-top-action btn primary" href="/transactions/new" aria-label="New transaction" data-i18n-aria-label="New transaction">{{ icon('plus') }}<span data-i18n="New">New</span></a>
   <div class="nav-scroll">
     <div class="nav-workflow">
-      <a class="nav-new" href="/transactions/new"{% if nav_path.startswith("/transactions/new") or nav_path.startswith("/donation") %} aria-current="page"{% endif %}>{{ icon('plus') }}<span>New transaction</span></a>
-      <button type="button" class="nav-search global-search-trigger" aria-haspopup="dialog">{{ icon('search') }}<span>Search</span><kbd>/</kbd></button>
-      <span class="nav-group-label">Work</span>
-      {% for href, label, prefixes, icon_name in [
-          ("/overview", "Overview", ["/overview"], "overview"),
-          ("/review", "Review", ["/review", "/FY", "/signouts", "/entregas"], "clipboard-check"),
-          ("/capture", "Capture", ["/capture"], "camera")] %}
-      <a href="{{ href }}"{% for prefix in prefixes if nav_path.startswith(prefix) %}{% if loop.first %} aria-current="page"{% endif %}{% endfor %}>{{ icon(icon_name) }}<span>{{ label }}</span>{% if href == "/review" %}<span class="nav-count" data-nav-count="review" hidden></span>{% elif href == "/capture" %}<span class="nav-count" data-nav-count="inbox" hidden></span>{% endif %}</a>
-      {% endfor %}
-      <span class="nav-group-label">Cash</span>
-      {% for href, label, prefixes, icon_name in [
-          ("/balances", "Balances", ["/balances"], "wallet"),
-          ("/ledger", "Ledger", ["/ledger"], "book-open"),
-          ("/reports", "Reports", ["/reports"], "chart")] %}
-      <a href="{{ href }}"{% for prefix in prefixes if nav_path.startswith(prefix) %}{% if loop.first %} aria-current="page"{% endif %}{% endfor %}>{{ icon(icon_name) }}<span>{{ label }}</span></a>
-      {% endfor %}
+      {% set work = [("/overview", "Overview", "overview", ""),
+                     ("/review", "Review", "clipboard-check", "review"),
+                     ("/capture", "Capture", "camera", "inbox")] %}
+      {% set cash_links = [("/balances", "Balances", "wallet", ""),
+                     ("/ledger", "Ledger", "book-open", ""),
+                     ("/reports", "Reports", "chart", "")] %}
+      {% macro link(href, label, symbol, count="", class_name="") -%}
+        {% set current = nav_path.startswith(href)
+            or (href == "/review" and nav_path.startswith(("/FY", "/signouts", "/entregas")))
+            or (href == "/transactions/new" and nav_path.startswith("/donation")) %}
+        <a{% if class_name %} class="{{ class_name }}"{% endif %} href="{{ href }}"{% if current %} aria-current="page"{% endif %}>{{ icon(symbol) }}<span data-i18n>{{ label }}</span>{% if count %}<span class="nav-count" data-nav-count="{{ count }}" hidden></span>{% endif %}</a>
+      {%- endmacro %}
+      {{ link("/transactions/new", "New transaction", "plus", class_name="nav-new") }}
+      <button type="button" class="nav-search global-search-trigger" aria-haspopup="dialog">{{ icon('search') }}<span data-i18n="Search">Search</span><kbd>/</kbd></button>
+      <span class="nav-group-label" data-i18n="Work">Work</span>
+      {% for item in work %}{{ link(*item) }}{% endfor %}
+      <span class="nav-group-label" data-i18n="Cash">Cash</span>
+      {% for item in cash_links %}{{ link(*item) }}{% endfor %}
     </div>
     <div class="nav-utility">
       <span id="signed-in-admin">{{ signed_in_admin }}</span>
-      <a href="/settings"{% if nav_path.startswith("/settings") %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span></a>
-      <a href="/api/logout" id="logout">{{ icon('log-out') }}<span>Log out</span></a>
+      {{ link("/settings", "Settings", "settings") }}
+      <a href="/api/logout" id="logout">{{ icon('log-out') }}<span data-i18n="Log out">Log out</span></a>
     </div>
   </div>
   <button type="button" class="rail-toggle" id="rail-toggle" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation">
@@ -53,35 +56,34 @@
 </nav>
 {% endif %}
 {% if sync_stale %}
-<p class="notice warning sync-banner">The Drive backup has not completed in over
-  36 hours. <a href="/settings#sync">Check Drive backup</a></p>
+<p class="notice warning sync-banner"><span data-i18n>The Drive backup has not completed in over
+  36 hours.</span> <a href="/settings#sync" data-i18n>Check Drive backup</a></p>
 {% endif %}
 <main id="main-content" class="{% block main_class %}{% endblock %}">
+{% if session.get("admin") or self.main_class() == 'er-main' or person_name is defined %}
+  {% include "_language.html" %}
+{% endif %}
 {% block body %}{% endblock %}
 </main>
 {% if session.get("admin") %}
-<nav class="mobile-nav" aria-label="Mobile">
-  <a href="/overview"{% if nav_path.startswith("/overview") %} aria-current="page"{% endif %}>{{ icon('overview') }}<span>Overview</span></a>
-  <a href="/review"{% if nav_path.startswith("/review") or nav_path.startswith("/FY") or nav_path.startswith("/signouts") or nav_path.startswith("/entregas") %} aria-current="page"{% endif %}>{{ icon('clipboard-check') }}<span>Review</span><span class="nav-count" data-nav-count="review" hidden></span></a>
-  <a href="/capture"{% if nav_path.startswith("/capture") %} aria-current="page"{% endif %}>{{ icon('camera') }}<span>Capture</span><span class="nav-count" data-nav-count="inbox" hidden></span></a>
-  <a href="/balances"{% if nav_path.startswith("/balances") %} aria-current="page"{% endif %}>{{ icon('wallet') }}<span>Balances</span></a>
+<nav class="mobile-nav" aria-label="Mobile" data-i18n-aria-label>
+  {% for item in work + cash_links[:1] %}{{ link(*item) }}{% endfor %}
   <details class="mobile-more{% if nav_path.startswith('/ledger') or nav_path.startswith('/reports') or nav_path.startswith('/settings') or nav_path.startswith('/transactions/new') or nav_path.startswith('/donation') %} current{% endif %}">
-    <summary>{{ icon('more') }}<span>More</span></summary>
+    <summary>{{ icon('more') }}<span data-i18n="More">More</span></summary>
     <div class="mobile-more-menu">
-      <button type="button" class="global-search-trigger" aria-haspopup="dialog">{{ icon('search') }}Search</button>
-      <a href="/transactions/new">{{ icon('plus') }}New transaction</a>
-      <a href="/ledger"{% if nav_path.startswith("/ledger") %} aria-current="page"{% endif %}>{{ icon('book-open') }}Ledger</a>
-      <a href="/reports"{% if nav_path.startswith("/reports") %} aria-current="page"{% endif %}>{{ icon('chart') }}Reports</a>
-      <a href="/settings"{% if nav_path.startswith("/settings") %} aria-current="page"{% endif %}>{{ icon('settings') }}Settings</a>
-      <a href="/api/logout">{{ icon('log-out') }}Log out</a>
+      <button type="button" class="global-search-trigger" aria-haspopup="dialog">{{ icon('search') }}<span data-i18n="Search">Search</span></button>
+      {{ link("/transactions/new", "New transaction", "plus") }}
+      {% for item in cash_links[1:] %}{{ link(*item) }}{% endfor %}
+      {{ link("/settings", "Settings", "settings") }}
+      {{ link("/api/logout", "Log out", "log-out") }}
     </div>
   </details>
 </nav>
 <dialog class="global-search-dialog" id="global-search-dialog" aria-labelledby="global-search-title">
-  <header><h2 id="global-search-title">Search</h2><button type="button" class="btn ghost" id="close-global-search" aria-label="Close search">{{ icon('x') }}</button></header>
-  <label for="global-search-input">Transactions and documents</label>
-  <input id="global-search-input" type="search" autocomplete="off" placeholder="Transaction, person, voucher, document">
-  <div id="global-search-results" class="global-search-results" role="listbox" aria-label="Search results" aria-live="polite"></div>
+  <header><h2 id="global-search-title" data-i18n>Search</h2><button type="button" class="btn ghost" id="close-global-search" aria-label="Close search" data-i18n-aria-label>{{ icon('x') }}</button></header>
+  <label for="global-search-input" data-i18n="Transactions and documents">Transactions and documents</label>
+  <input id="global-search-input" type="search" autocomplete="off" placeholder="Transaction, person, voucher, document" data-i18n-placeholder="Transaction, person, voucher, document">
+  <div id="global-search-results" class="global-search-results" role="listbox" aria-label="Search results" data-i18n-aria-label aria-live="polite"></div>
 </dialog>
 {% endif %}
 </body>

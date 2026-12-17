@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import io
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -28,6 +28,39 @@ EXPORT_NAMES = {"expenses": "expenses", "cash_ledger": "cash-ledger"}
 EXPORT_LABELS = {"expenses": "Expense report", "cash_ledger": "Cash ledger"}
 
 PREFIXES = ("=", "+", "-", "@")
+
+
+class ReportFilterError(ValueError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def report_options():
+    kind = request.args.get("export_type", "expenses")
+    if kind not in EXPORT_TYPES:
+        raise ReportFilterError("bad_export_type", "Choose Expense report or Cash ledger.")
+    year = request.args.get("fy", "")
+    if year and (len(year) != 4 or not year.isdecimal() or not 2000 <= int(year) <= 2200):
+        raise ReportFilterError("bad_fy", "Choose a fiscal year between 2000 and 2200.")
+    start, end = request.args.get("start", ""), request.args.get("end", "")
+    try:
+        for value in (start, end):
+            if value and date.fromisoformat(value).isoformat() != value:
+                raise ValueError
+    except ValueError as exc:
+        raise ReportFilterError("bad_report_filter", "Use YYYY-MM-DD dates.") from exc
+    if start and end and start > end:
+        raise ReportFilterError("bad_report_filter", "The end date must follow the start date.")
+    return dict(export_type=kind, fy=year, start=start, end=end)
+
+
+def report_rows(conn, opts, fy_month, since=None):
+    """Filter output only. Replay still values the complete transaction history."""
+    return [dict(t) for t in export_rows(conn, opts["export_type"], since)
+            if (not opts["fy"] or fiscal_year_for(t["date"], fy_month) == int(opts["fy"]))
+            and (not opts["start"] or t["date"] >= opts["start"])
+            and (not opts["end"] or t["date"] <= opts["end"])]
 
 
 def _escape(v):
@@ -174,18 +207,17 @@ def export_transactions(format):
     the rows, never the history used for valuation and balances."""
     from flask import current_app
     fy_month = current_app.config["FY_START_MONTH"]
-    export_type = request.args.get("export_type", "expenses")
-    if export_type not in EXPORT_TYPES:
-        return err("bad_export_type", "Choose Expense report or Cash ledger.", 400)
-    fy = request.args.get("fy", "")
-    if fy and (not fy.isdigit() or not 2000 <= int(fy) <= 2200):
-        return err("bad_fy", "Choose a fiscal year between 2000 and 2200.", 400)
+    try:
+        filters = report_options()
+    except ReportFilterError as exc:
+        return err(exc.code, str(exc), 400)
+    export_type = filters["export_type"]
+    fy = filters["fy"]
     since = request.args.get("since_txn_id", type=int)
     g.db.execute("BEGIN")
     try:
         res = repo.replay_projected(g.db)
-        txns = [t for t in export_rows(g.db, export_type, since)
-                if not fy or fiscal_year_for(t["date"], fy_month) == int(fy)]
+        txns = report_rows(g.db, filters, fy_month, since)
         through = g.db.execute("SELECT COALESCE(MAX(txn_id), 0) FROM transactions").fetchone()[0]
         revision = repo.ledger_revision(g.db)
     finally:
@@ -206,6 +238,9 @@ def export_transactions(format):
                 ("Ledger revision", revision)]
         if since is not None:
             info.append(("After transaction", since))
+        for key, label in (("start", "From date"), ("end", "Through date")):
+            if filters[key]:
+                info.append((label, filters[key]))
         content = render_xlsx(rows, columns=columns, info=info,
                               sheet_name=period if fy else EXPORT_NAMES[export_type],
                               fy_month=None if fy else fy_month)

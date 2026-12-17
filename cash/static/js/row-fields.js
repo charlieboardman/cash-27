@@ -57,23 +57,25 @@
         ${date ? `<label><span>${esc(t("Date"))}</span><input type="date" name="date" value="${esc(row.date || "")}" ${d}></label>` : ""}
         ${vendor ? `<label><span>${esc(t("Vendor"))}</span><input name="vendor" maxlength="60" value="${esc(row.vendor || "")}" ${d}></label>` : ""}
         ${purpose ? `<label class="full"><span>${esc(t(row.splits?.length
-          ? "Overall receipt description" : "Expense description"))}</span>
+          ? (show.payment ? "Overall payment description" : "Overall receipt description") : "Expense description"))}</span>
           <input name="purpose" maxlength="${purposeMax}" value="${esc(row.purpose || "")}"
             ${d} ${purposeReadonly}></label>` : ""}
-        <label><span>USD</span><input name="usd" inputmode="decimal" value="${esc(inputValue(row.usd))}" ${d}></label>
-        <label><span>MXN</span><input name="mxn" inputmode="decimal" value="${esc(inputValue(row.mxn))}" ${d}></label>
+        <label><span>USD</span><input name="usd" inputmode="decimal" value="${esc(inputValue(row.usd))}" ${d} ${cents(show.payment?.usd) > 0 ? "readonly" : ""}></label>
+        <label><span>MXN</span><input name="mxn" inputmode="decimal" value="${esc(inputValue(row.mxn))}" ${d} ${cents(show.payment?.mxn) > 0 ? "readonly" : ""}></label>
         <p class="field-help full">${esc(t("Use a negative amount for change received."))}</p>
         <label class="rf-receipt-total" ${mixed(usd, mxn) ? "" : "hidden"}><span data-receipt-total-label>${esc(
           t("Receipt total ({currency})", { currency: changeCurrency(usd, mxn) || "MXN" }))}</span>
           <input name="receipt_total" inputmode="decimal" value="${esc(inputValue(row.receipt_total))}" ${d}></label>
-        ${row.splits?.length ? "" : codeFields(row, settings)}
+        ${row.splits?.length ? "" : show.optionalCodes ? `<details class="full" ${row.class_code || row.expense_account ? "open" : ""}>
+          <summary>${esc(t("Accounting codes (optional)"))}</summary>
+          <div class="form-grid two">${codeFields(row, settings)}</div></details>` : codeFields(row, settings)}
         ${project ? `<label><span>${esc(t("Project (optional)"))}</span><input name="project"
           list="project-options" autocomplete="off" value="${esc(row.project || "")}" ${d}></label>` : ""}
         ${extra}
       </div>
       ${row.splits?.length ? splitHTML(row, settings) : ""}
       ${d || row.splits?.length ? "" : `<p class="rf-split-tools"><button type="button" class="text-button"
-        data-split-start>${esc(t("Split receipt"))}</button></p>`}
+        data-split-start>${esc(t(show.payment ? "Split payment" : "Split receipt"))}</button></p>`}
     </div>`;
   }
 
@@ -119,7 +121,7 @@
       t("Receipt total ({currency})", { currency: changeCurrency(usd, mxn) || "MXN" });
   }
 
-  function openSplitWorkspace({ fields, codes, preview, t, onDone }) {
+  function openSplitWorkspace({ fields, codes, preview, t, onDone, payment }) {
     const draft = { ...fields, splits: fields.splits.length
       ? fields.splits.map(part => ({ ...part }))
       : [0, 1].map(() => ({ id: global.cashUUID(), usd: "", mxn: "",
@@ -128,7 +130,8 @@
     let selected = 0;
     const dialog = global.document.createElement("dialog");
     dialog.className = "split-workspace";
-    dialog.setAttribute("aria-label", t("Split receipt"));
+    const title = t(payment ? "Split payment" : "Split receipt");
+    dialog.setAttribute("aria-label", title);
     global.document.body.appendChild(dialog);
     dialog.addEventListener("close", () => dialog.remove());
     const codeName = (items, key, value) =>
@@ -173,7 +176,7 @@
 
     function render() {
       const part = draft.splits[selected];
-      dialog.innerHTML = `<div class="sfw-header"><strong>${esc(t("Split receipt"))}</strong>
+      dialog.innerHTML = `<div class="sfw-header"><strong>${esc(title)}</strong>
         <button type="button" class="sfw-close" data-sfw-cancel aria-label="${esc(t("Close"))}">×</button></div>
         <div class="sfw-layout"><section class="sfw-preview" aria-label="${esc(t("Receipt"))}">
           ${preview?.url ? `<div class="sfw-preview-title">${esc(preview.name || t("Receipt"))}
@@ -306,7 +309,7 @@
           current.usd = known.usd;
           current.mxn = known.mxn;
         }
-        openSplitWorkspace({ fields: current, codes, preview, t, onDone: onStructure });
+        openSplitWorkspace({ fields: current, codes, preview, t, onDone: onStructure, payment });
       } else if (button.matches("[data-unsplit]")) {
         const first = current.splits[0] || {};
         onStructure({ ...current, splits: [],

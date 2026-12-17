@@ -7,39 +7,44 @@
 <div class="bk">
 <header class="bk-header">
   <div class="bk-heading">
-    <h1>{{ report.title }}</h1>
-    <div class="bk-meta"><span>Bookkeeper report</span><span>{{ report.period }}</span></div>
-    <p class="bk-muted">{{ report.created }} · Ledger revision {{ report.revision }} · Working snapshot</p>
+    <h1 data-i18n>{{ report.title }}</h1>
+    <div class="bk-meta"><span data-i18n>Bookkeeper report</span><span data-i18n>{{ report.period }}</span></div>
+    <p class="bk-muted">{{ report.created }} · <span data-i18n>Ledger revision</span> {{ report.revision }} · <span data-i18n>Working snapshot</span></p>
   </div>
   {% if not offline %}<div class="bk-actions">
-    <a class="bk-secondary" href="/reports">{{ icon('arrow-left') }}Reports</a>
-    <a class="bk-button" id="bk-download" href="{{ url_for('bookkeeper.package', **report.options) }}">{{ icon('package') }}Download with documents</a>
+    <a class="bk-button" id="bk-download" href="{{ url_for('bookkeeper.package', **report.options) }}">{{ icon('package') }}<span data-i18n>Download with documents</span></a>
+    <label><span data-i18n>Format</span><select id="report-format"><option value="xlsx">XLSX</option><option value="csv">CSV</option></select></label>
+    <button id="download-report" class="bk-secondary">{{ icon('download') }}<span data-i18n>Download</span></button>
   </div>{% endif %}
 </header>
-{% if offline %}<p class="bk-notice">Extract the whole ZIP before opening this report. PDF links open the included files. This snapshot works without a login or internet connection.</p>{% endif %}
+{% if offline %}<p class="bk-notice" data-i18n>Extract the whole ZIP before opening this report. PDF links open the included files. This snapshot works without a login or internet connection.</p>{% endif %}
 <section class="bk-controls">
   {% if not offline %}
-  <form class="bk-period" action="/reports/bookkeeper" method="get">
-    <label>Report<select name="export_type"><option value="expenses" {% if report.options.export_type == 'expenses' %}selected{% endif %}>Expense report</option><option value="cash_ledger" {% if report.options.export_type == 'cash_ledger' %}selected{% endif %}>Cash ledger</option></select></label>
-    <label>Fiscal year ending<input name="fy" type="number" min="2000" max="2200" placeholder="All years" value="{{ report.options.fy }}"></label>
-    <label>From date<input name="start" type="date" value="{{ report.options.start }}"></label>
-    <label>Through date<input name="end" type="date" value="{{ report.options.end }}"></label>
-    <button class="bk-button" type="submit">{{ icon('eye') }}View report</button>
+  <form class="bk-period" action="/reports" method="get">
+    <label><span data-i18n>Report</span><select name="export_type" id="report-type"><option value="expenses" {% if report.options.export_type == 'expenses' %}selected{% endif %} data-i18n>Expense report</option><option value="cash_ledger" {% if report.options.export_type == 'cash_ledger' %}selected{% endif %} data-i18n>Cash ledger</option></select></label>
+    <label><span data-i18n>Fiscal year</span><select id="report-fy" name="fy" data-first-fy="{{ report.first_fy }}"
+          data-fy-start-month="{{ fy_start_month }}" data-selected="{{ report.options.fy }}"></select></label>
+    <label><span data-i18n>From date</span><input name="start" type="date" value="{{ report.options.start }}"></label>
+    <label><span data-i18n>Through date</span><input name="end" type="date" value="{{ report.options.end }}"></label>
+    <button id="view-bookkeeper" class="bk-button" type="submit">{{ icon('eye') }}<span data-i18n>View report</span></button>
   </form>
+  <p class="bk-muted"><span id="period-description"></span> <span data-i18n>Includes transactions still awaiting review.</span></p>
+  <output id="report-status" class="notice" role="status" hidden></output>
+  <script src="/static/js/reports.js?v={{ asset_version }}"></script>
   {% endif %}
-  {% if report.options.start or report.options.end %}<p class="bk-muted bk-range">Date range: {{ report.options.start or 'Beginning' }} through {{ report.options.end or 'Latest' }}</p>{% endif %}
+  {% if report.options.start or report.options.end %}<p class="bk-muted bk-range"><span data-i18n>Date range:</span> {{ report.options.start or '…' }} – {{ report.options.end or '…' }}</p>{% endif %}
   <div class="bk-filters">
-    <label class="bk-search">Search<input id="bk-search" type="search" placeholder="Vendor, description, reference…"></label>
-    <label>Category<select id="bk-category"><option value="">All categories</option>{% for code, name in report.categories %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
-    <label>Class<select id="bk-class"><option value="">All classes</option>{% for code, name in report.classes %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
-    <button class="bk-secondary" id="bk-reset" type="button">{{ icon('x') }}Clear filters</button>
+    <label class="bk-search"><span data-i18n>Search</span><input id="bk-search" type="search" placeholder="Vendor, description, reference…" data-i18n-placeholder></label>
+    <label><span data-i18n>Category</span><select id="bk-category"><option value="" data-i18n>All categories</option>{% for code, name in report.categories %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
+    <label><span data-i18n>Class</span><select id="bk-class"><option value="" data-i18n>All classes</option>{% for code, name in report.classes %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
+    <button class="bk-secondary" id="bk-reset" type="button">{{ icon('x') }}<span data-i18n>Clear filters</span></button>
   </div>
   <p id="bk-summary" role="status">{{ report.groups|length }} records · {{ report.row_count }} lines</p>
 </section>
-<p id="bk-empty" class="bk-notice" {% if report.groups %}hidden{% endif %}>No matching records. Change the period or clear the filters.</p>
-<div class="bk-scroll" role="region" aria-label="Bookkeeper report table" tabindex="0">
+<p id="bk-empty" class="bk-notice" {% if report.groups %}hidden{% endif %} data-i18n>No matching records. Change the period or clear the filters.</p>
+<div class="bk-scroll" role="region" aria-label="Bookkeeper report table" data-i18n-aria-label tabindex="0">
 <table id="bk-table" data-kind="{{ report.options.export_type }}">
-  <thead><tr>{% for column in report.columns %}<th scope="col" {% if column != 'Documents' %}aria-sort="none"{% endif %} class="{% if column in report.money or column == 'ER' %}bk-num{% endif %} {% if column == 'Calc USD' %}bk-calc{% endif %}">{% if column != 'Documents' %}<button type="button" data-sort="{{ column }}" data-number="{{ 'yes' if column in report.money or column == 'ER' else 'no' }}">{{ column }} {{ icon('chevrons') }}</button>{% else %}Documents{% endif %}</th>{% endfor %}</tr></thead>
+  <thead><tr>{% for column in report.columns %}<th scope="col" {% if column != 'Documents' %}aria-sort="none"{% endif %} class="{% if column in report.money or column == 'ER' %}bk-num{% endif %} {% if column == 'Calc USD' %}bk-calc{% endif %}">{% if column != 'Documents' %}<button type="button" data-sort="{{ column }}" data-number="{{ 'yes' if column in report.money or column == 'ER' else 'no' }}"><span data-i18n>{{ column }}</span> {{ icon('chevrons') }}</button>{% else %}<span data-i18n>Documents</span>{% endif %}</th>{% endfor %}</tr></thead>
   {% for group in report.groups %}
   <tbody class="bk-group" data-search="{{ group.search }}" data-categories='{{ group.categories|tojson }}' data-classes='{{ group.classes|tojson }}' data-sort='{{ group.sort|tojson }}'>
     {% for row in group.rows %}
@@ -48,14 +53,14 @@
       {% if column == 'Documents' %}
       <td class="bk-documents">
         {% if row == group.rows[0] %}
-        {% if group.rows|length > 1 %}<span class="bk-split">{{ group.rows|length }} allocation lines · {{ group.reference }}</span>{% endif %}
-        {% if group.totals %}<div class="bk-net-totals"><strong>Net voucher total</strong><small>MXN {{ '{:,.2f}'.format(group.totals.MXN) }} · USD {{ '{:,.2f}'.format(group.totals.USD) }} · Calc USD {% if group.totals['Calc USD'] is none %}—{% else %}{{ '{:,.2f}'.format(group.totals['Calc USD']) }}{% endif %}</small></div>{% endif %}
+        {% if group.rows|length > 1 %}<span class="bk-split"><span data-i18n="{count} allocation lines" data-count="{{ group.rows|length }}">{{ group.rows|length }} allocation lines</span> · {{ group.reference }}</span>{% endif %}
+        {% if group.totals %}<div class="bk-net-totals"><strong data-i18n>Net voucher total</strong><small>MXN {{ '{:,.2f}'.format(group.totals.MXN) }} · USD {{ '{:,.2f}'.format(group.totals.USD) }} · <span data-i18n>Calc USD</span> {% if group.totals['Calc USD'] is none %}—{% else %}{{ '{:,.2f}'.format(group.totals['Calc USD']) }}{% endif %}</small></div>{% endif %}
         {% for doc in group.documents %}
-          <div>{% if doc.available %}<a href="{{ doc.filename if offline else doc.url }}"{% if offline %} target="_blank" rel="noopener"{% else %} data-document-open data-document-id="{{ doc.id }}" data-document-title="{{ doc.reference }}" data-page-count="{{ doc.page_count or 1 }}"{% endif %} title="{{ doc.role }} PDF">{{ icon('file-text') }}{{ doc.reference }}</a><small>{{ doc.role }}</small>{% else %}<span class="bk-warning">{{ doc.reference }} · Missing PDF</span>{% endif %}</div>
+          <div>{% if doc.available %}<a href="{{ doc.filename if offline else doc.url }}"{% if offline %} target="_blank" rel="noopener"{% else %} data-document-open data-document-id="{{ doc.id }}" data-document-title="{{ doc.reference }}" data-page-count="{{ doc.page_count or 1 }}"{% endif %}>{{ icon('file-text') }}{{ doc.reference }}</a><small data-i18n>{{ doc.role }}</small>{% else %}<span class="bk-warning">{{ doc.reference }} · <span data-i18n>Missing PDF</span></span>{% endif %}</div>
         {% endfor %}
-        {% for ref in group.missing_references %}<div class="bk-warning">{{ ref }} · Not attached</div>{% endfor %}
-        {% if not group.documents and not group.missing_references %}<span class="bk-muted">No documents linked</span>{% endif %}
-        {% else %}<span class="bk-muted">Same purchase ↑</span>{% endif %}
+        {% for ref in group.missing_references %}<div class="bk-warning">{{ ref }} · <span data-i18n>Not attached</span></div>{% endfor %}
+        {% if not group.documents and not group.missing_references %}<span class="bk-muted" data-i18n>No documents linked</span>{% endif %}
+        {% else %}<span class="bk-muted" data-i18n>Same purchase ↑</span>{% endif %}
       </td>
       {% else %}
       {% set value = row['values'][column] %}
@@ -64,7 +69,7 @@
           {% set code, name = value.split(' — ', 1) %}
           <span class="bk-code-value"><strong class="bk-code">{{ code }}</strong><span class="bk-name">{{ name }}</span></span>
         {% else %}
-          <span class="bk-value">{% if value is none %}<span class="bk-muted" {% if column == 'Calc USD' %}title="USD value is unresolved"{% endif %}>—</span>{% elif column in report.money %}{{ '{:,.2f}'.format(value) }}{% elif column == 'ER' %}{{ '{:,.3f}'.format(value) }}{% else %}{{ value or '—' }}{% endif %}</span>
+          <span class="bk-value"{% if column == 'Activity' %} data-i18n{% endif %}>{% if value is none %}<span class="bk-muted" {% if column == 'Calc USD' %}title="USD value is unresolved" data-i18n-title{% endif %}>—</span>{% elif column in report.money %}{{ '{:,.2f}'.format(value) }}{% elif column == 'ER' %}{{ '{:,.3f}'.format(value) }}{% else %}{{ value or '—' }}{% endif %}</span>
           {% if column == 'Date' and group.multi_movement %}<small class="bk-payment-reference" title="{{ row.payment_title }}">{{ row.payment_reference }}</small>{% endif %}
           {% if column == 'Description' and row.context and row.context != row['values'].get('Payee/Vendor') %}<small>{{ row.context }}</small>{% endif %}
         {% endif %}

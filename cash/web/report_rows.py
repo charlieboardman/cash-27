@@ -26,9 +26,9 @@ def _access(vid):
 
 def _response(vid):
     from .app import ok
-    from .signee import _report_view, _voucher_or_none
+    from .signee import _report_view
 
-    return ok(_report_view(vid, _voucher_or_none(vid)))
+    return ok(_report_view(vid))
 
 
 def _command(vid, name, action):
@@ -89,7 +89,7 @@ def file_settlement(vid, kind):
         "file_settlement_paper",
         lambda conn, data: (
             report_rows.file_settlement(
-                conn, vid, kind, document_id, expected_paper_id=data.get("paper_id")
+                conn, vid, kind, document_id, expected_paper_id=data.get("paper_id") or request.form.get("paper_id")
             ) or {}
         ),
     )
@@ -194,23 +194,24 @@ def purchase_log(vid):
 
     def save(conn, data):
         doc = document_id
+        if doc and "row_id" in request.form:
+            data.update(row_id=request.form["row_id"], rev=request.form.get("rev", type=int))
         if data.get("attach_matched"):
             if not session.get("admin"):
                 raise ValidationFailure(
                     "forbidden", "Only an administrator can file signed scans"
                 )
-            matched = conn.execute(
-                "SELECT q.document_id FROM document_qr q JOIN documents d USING(document_id)"
-                " WHERE q.voucher_id=? AND q.review_kind='log' AND q.status='matched' AND d.state='inbox'"
-                " ORDER BY d.created_at DESC LIMIT 1",
-                (vid,),
-            ).fetchone()
+            chosen = data["attach_matched"]
+            matched = next((scan for scan in reversed(report_rows.matched_scans(conn, vid))
+                            if scan["review_kind"] == "log"
+                            and (chosen is True or chosen == scan["document_id"])), None)
             if not matched:
                 raise ValidationFailure("not_found", "No matched purchase log scan")
             doc = matched["document_id"]
         if set(data) - {
             "submission_id",
             "items",
+            "row_id",
             "rev",
             "class_code",
             "expense_account",

@@ -269,7 +269,7 @@ def test_review_page_is_record_workspace_with_document_slide_over(client, csrf):
     assert 'id="need-filter"' in page
     for option in ("All needs", "Documents", "Codes"):
         assert option in page
-    assert '<kbd title="Keyboard shortcut">f</kbd>' in page
+    assert '<kbd title="Keyboard shortcut" data-i18n-title>f</kbd>' in page
     assert 'id="close-review-drawer"' in page
     assert 'class="decision-pane"' not in page
     assert 'id="document-viewer"' not in page
@@ -551,6 +551,66 @@ def test_hidden_staged_documents_still_complete_the_direct_expense(
                          "receipt_document_ids": ["receipt"], "rows": rows})
     assert completed.status_code == 200, completed.get_json()
     assert client.get("/api/documents/inbox").get_json()["data"]["documents"] == []
+
+
+def test_inbox_confirmation_cannot_displace_a_saved_voucher(
+        conn, client, csrf, pending_expense_review):
+    vid = pending_expense_review["voucher_id"]
+    url = f"/api/review/direct-expense/{vid}"
+    saved = post(client, csrf, f"{url}/draft", {
+        "submission_id": sid(), "expected_version": 1,
+        "primary_document_id": document(conn, "saved"), "receipt_document_ids": []})
+    assert saved.status_code == 200
+    targets = client.get("/api/review/worklist").json["data"]["attachment_targets"]
+    assert next(t for t in targets if t["id"] == vid)["needs"] == ["codes"]
+    # The QR confirmation button in another tab fetches a fresh version.
+    response = post(client, csrf, f"{url}/attach-voucher", {
+        "submission_id": sid(), "expected_version": saved.json["data"]["version"],
+        "document_id": document(conn, "other")})
+    assert response.json["error"]["code"] == "voucher_staged"
+    detail = client.get(f"/api/review/item/direct_expense/{vid}").json["data"]
+    assert detail["review_draft"]["primary_document_id"] == "saved"
+    assert not detail["voucher"]["purpose_locked"]
+    assert [d["document_id"] for d in client.get("/api/documents/inbox").json["data"]["documents"]] == ["other"]
+
+
+def test_receipt_autosave_does_not_change_the_payment_or_saved_coding(
+        conn, client, csrf, pending_expense_review):
+    vid = pending_expense_review["voucher_id"]
+    url = f"/api/review/direct-expense/{vid}/draft"
+    def save(version, **values):
+        return post(client, csrf, url, dict(submission_id=sid(), expected_version=version, **values))
+
+    row = {"purpose": "Supplies", "usd": "20", "project": "School"}
+    assert save(1, rows=[row], voucher_notes="Approved", primary_document_id=document(conn, "signed"),
+                use_voucher_as_receipt=True).status_code == 200
+    before = tuple(conn.execute("SELECT * FROM transactions WHERE voucher_id=?", (vid,)).fetchone())
+    assert save(2, rows=[dict(row, usd="24")]).json["error"]["code"] == "amount_changed"
+    assert save(2, receipt_document_ids=[document(conn, "scan")]).status_code == 200
+    detail = client.get(f"/api/review/item/direct_expense/{vid}").json["data"]
+    assert detail["review_draft"]["rows"][0]["project"] == "School"
+    assert detail["review_draft"]["voucher_notes"] == "Approved"
+    assert detail["review_draft"]["primary_document_id"] == "signed"
+    assert detail["review_draft"]["use_voucher_as_receipt"] is True
+    assert detail["review_draft"]["receipt_document_ids"] == ["scan"]
+    assert detail["voucher"]["authorized_usd"] == "20.00"
+    assert tuple(conn.execute("SELECT * FROM transactions WHERE voucher_id=?", (vid,)).fetchone()) == before
+    other = new_signout(conn, purpose="Travel", usd_cents=10_00, seq_no=1)["voucher_id"]
+    from cash.web import qr_capture
+    qr_capture.record_match(conn, "scan", {"status": "detected", "ids": [other]})
+    report = client.get(f"/{other}/api/report").json["data"]
+    assert not report["cash_rows"]["voucher_candidate"] and not report["paperwork"]["documents"]
+    attach = post(client, csrf, f"/api/review/signout/{other}/attach-voucher", {
+        "submission_id": sid(), "expected_version": 1, "document_id": "scan"})
+    assert attach.json["error"]["code"] == "document_unavailable"
+    attempt = post(client, csrf, f"/{other}/api/rows", {
+        "submission_id": sid(), "document_id": "scan"})
+    assert attempt.json["error"]["code"] == "document_unavailable"
+    assert save(3, receipt_document_ids=[]).status_code == 200
+    candidate = client.get(f"/{other}/api/report").json["data"]["cash_rows"]["voucher_candidate"]
+    assert candidate["document_id"] == "scan"
+    assert post(client, csrf, f"/{other}/api/rows", {
+        "submission_id": sid(), "document_id": "scan"}).status_code == 200
 
 
 def test_direct_expense_description_updates_the_printed_voucher(
@@ -973,6 +1033,14 @@ def test_direct_expense_payment_is_split_by_code_in_place(
     assert [row["description"] for row in rows] == ["Paper", "Markers"]
     # Coding splits the payment in place; cash moved exactly once.
     assert repo.replay_projected(conn).states["SAFE"].usd == before_safe
+    work = client.get("/api/review/worklist").json["data"]
+    [item] = work["items"]
+    assert item["kind"] == "late_receipt" and item["needs"] == ["receipt"]
+    assert item["usd"] == "50.00" and item["url"] == f"/ledger?txn={rows[0]['txn_id']}"
+    assert work["attachment_targets"] == [item]
+    assert post(client, csrf, f"/api/ledger/{item['txn_id']}/receipts", {
+        "submission_id": sid(), "document_id": document(conn, "late")}).status_code == 200
+    assert client.get("/api/review/worklist").json["data"]["items"] == []
 
 
 def test_direct_expense_may_add_change_received_but_not_change_the_payment(
@@ -1759,7 +1827,7 @@ def test_safe_count_uses_exact_pool_basis_when_selected(client, conn, csrf):
     assert retry.get_json() == response.get_json()
 
 
-def test_saved_voucher_edits_update_authoritative_payment(conn, client, csrf):
+def test_only_ledger_corrections_update_the_payment_total(conn, client, csrf):
     opening(conn)
     prepared = run_command(
         conn, sid(), "prepare_direct",
@@ -1771,8 +1839,31 @@ def test_saved_voucher_edits_update_authoritative_payment(conn, client, csrf):
     response = post(client, csrf, f"/api/review/direct-expense/{voucher_id}/draft", {
         "submission_id": sid(), "expected_version": 1,
         "voucher_notes": "Updated notes", "rows": [
-            {"purpose": "Updated purpose", "usd": "60.00", "mxn": "0.00"}]})
+            {"purpose": "Updated purpose", "usd": "50.00", "mxn": "0.00"}]})
     assert response.status_code == 200, response.get_json()
+    txn_id = prepared["txn_ids"][0]
+
+    # Ledger corrections cannot bypass Review or remove a payment from its queue.
+    coding = client.patch(f"/api/ledger/{txn_id}", headers={"X-CSRF": csrf}, json={
+        "submission_id": sid(), "expected_version": 2, "to_account": "EXP_SUPPLIES"})
+    assert coding.json["error"]["code"] == "not_editable"
+
+    def correct(version, usd):
+        return client.patch(f"/api/ledger/{txn_id}", headers={"X-CSRF": csrf}, json={
+            "submission_id": sid(), "expected_version": version, "usd": usd,
+            "reason": "Clerical error"})
+
+    assert correct(2, "60").status_code == 200
+    edit = conn.execute("SELECT * FROM transaction_edits WHERE reason='Clerical error'").fetchone()
+    assert json.loads(edit["before_json"])["usd_cents"] == 5000
+    assert json.loads(edit["after_json"])["usd_cents"] == 6000
+    detail = client.get(f"/api/review/item/direct_expense/{voucher_id}").json["data"]
+    assert detail["review_draft"]["rows"][0]["usd"] == "60.00"
+    assert detail["voucher"]["version"] == 3
+    assert post(client, csrf, f"/api/review/direct-expense/{voucher_id}/attach-voucher", {
+        "submission_id": sid(), "expected_version": 3,
+        "document_id": document(conn, "signed")}).status_code == 200
+    assert correct(3, "70").json["error"]["code"] == "voucher_filed"
     voucher = conn.execute("SELECT * FROM vouchers WHERE voucher_id=?",
                            (voucher_id,)).fetchone()
     payment = conn.execute("SELECT * FROM transactions WHERE txn_id=?",

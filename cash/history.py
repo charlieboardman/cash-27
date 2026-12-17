@@ -87,6 +87,11 @@ def edit_transaction(conn, *, submission_id, txn_id, expected_version,
     if not actual:
         return {"txn_id": txn_id, "version": current["version"],
                 "changed": []}
+    if current["txn_type"] == "expense" and (
+            actual.get("to_account") == UNALLOCATED_EXPENSE or
+            (current["to_account"] == UNALLOCATED_EXPENSE and
+             {"to_account", "class_code"}.intersection(actual))):
+        raise ValidationFailure("not_editable", "Use Review to code an unfinished payment.")
     fixed = sorted(set(actual) - EDITABLE_BY_TYPE.get(current["txn_type"], set(EDITABLE_FIELDS)))
     if fixed:
         raise ValidationFailure(
@@ -172,6 +177,10 @@ def edit_transaction(conn, *, submission_id, txn_id, expected_version,
         [*actual.values(), txn_id])
     updated = conn.execute("SELECT * FROM transactions WHERE txn_id=?",
                            (txn_id,)).fetchone()
+    if (current["txn_type"] == "expense" and current["to_account"] == UNALLOCATED_EXPENSE
+            and current["voucher_id"] and {"usd_cents", "mxn_centavos"}.intersection(actual)):
+        from . import prep
+        prep.correct_direct_payment(conn, updated)
     after = _snapshot(updated)
     if voucher:
         after["recipient"] = actual.get("recipient", voucher["recipient"])

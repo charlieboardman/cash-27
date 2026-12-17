@@ -36,7 +36,7 @@ function historyValue(field, value) {
   if (field.endsWith("_cents") || field.endsWith("_centavos")) return esc((value / 100).toFixed(2));
   if (field === "assigned_rate_milli") return esc((value / 1000).toFixed(3));
   if (field === "posting_state") {
-    const label = value === "active" ? "Active" : value === "void" ? "Void" : value;
+    const label = cashLabels.status(value);
     return `<span data-i18n="${esc(label)}">${esc(cashI18n.t(label))}</span>`;
   }
   return esc(value);
@@ -52,7 +52,7 @@ function historyChanges(edit, type) {
 
 function transactionStatus(transaction) {
   if (transaction.posting_state !== "active") return cashLabels.status(transaction.posting_state);
-  if (transaction.missing_receipt) return cashI18n.t("Missing receipt");
+  if (transaction.missing_receipt) return "Missing receipt";
   return transaction.incomplete ? "Incomplete" : "";
 }
 
@@ -90,7 +90,7 @@ async function load(params = "", mode = "replace") {
         transaction.calc_usd != null
         ? cashMoney(transaction.calc_usd) : "—";
       row.innerHTML = `<td class="txn-id">#${transaction.txn_id}</td>
-        <td>${esc(transaction.date)}</td><td>${esc(typeLabel(transaction.txn_type))}</td>
+        <td>${esc(transaction.date)}</td><td data-i18n>${esc(typeLabel(transaction.txn_type))}</td>
         <td class="ledger-vendor">${esc(transaction.vendor || (transaction.txn_type === "expense" && transaction.to_account === "UNALLOCATED_EXPENSE" ? transaction.recipient : "") || "—")}</td>
         <td><span class="movement-route">${esc(transaction.from_account)} <b>→</b> ${esc(transaction.to_account)}</span>
           ${transaction.description ? `<small>${esc(transaction.description)}</small>` : ""}</td>
@@ -98,7 +98,7 @@ async function load(params = "", mode = "replace") {
         <td class="num">${cashMoney(transaction.mxn)}</td>
         <td class="num">${calculatedUsd}</td>
         <td>${esc(transaction.addendum_id || transaction.voucher_id || "—")}</td>
-        <td>${stateLabel ? `<span class="status-pill${stateClass}">${esc(stateLabel)}</span>` : ""}</td>`;
+        <td>${stateLabel ? `<span class="status-pill${stateClass}" data-i18n>${esc(stateLabel)}</span>` : ""}</td>`;
       row.addEventListener("click", () => openTransaction(transaction.txn_id));
       row.addEventListener("keydown", event => {
         if (event.key === "Enter" || event.key === " ") {
@@ -107,6 +107,7 @@ async function load(params = "", mode = "replace") {
       });
       fragment.appendChild(row);
     }
+    cashI18n.apply(fragment);
     if (mode === "prepend") tableBody.prepend(fragment);
     else tableBody.append(fragment);
     if (mode === "prepend" && anchor) {
@@ -118,8 +119,9 @@ async function load(params = "", mode = "replace") {
     totalPages = data.pages;
     const first = data.total ? (firstPage - 1) * data.per_page + 1 : 0;
     const last = Math.min(currentPage * data.per_page, data.total);
-    document.getElementById("ledger-summary").textContent = cashI18n.t(
-      "Showing {first}–{last} of {total}", { first, last, total: data.total });
+    const summary = document.getElementById("ledger-summary");
+    Object.assign(summary.dataset, { i18n: "Showing {first}–{last} of {total}", first, last, total: data.total });
+    summary.textContent = cashI18n.t(summary.dataset.i18n, summary.dataset);
     if (mode === "replace" && new URLSearchParams(params).get("page") === "last") {
       tableBody.lastElementChild?.scrollIntoView({ block: "end" });
     }
@@ -177,18 +179,19 @@ async function openTransaction(txnId) {
   drawer.hidden = false;
   scrim.hidden = false;
   drawer.focus();
-  drawerBody.innerHTML = `<div class="loading-state">Loading transaction…</div>`;
+  drawerBody.innerHTML = `<div class="loading-state">${cashI18n.t("Loading transaction…")}</div>`;
   try {
     const data = await api(`/api/ledger/${txnId}`);
     const t = data.transaction;
     // A completed direct expense can take a receipt that arrived later.
     data.inbox = t.posting_state === "active" && (!t.incomplete || t.missing_receipt) && t.txn_type === "expense" &&
       t.from_account === "SAFE" && t.voucher_id
-      ? (await api("/api/documents/inbox")).documents.filter(doc => !cashDocumentPending(doc))
+      ? cashReadyDocuments(await cashInbox())
       : null;
-    renderDrawer(data);
+    if (currentTransactionId === txnId) renderDrawer(data);
   } catch (error) {
-    drawerBody.innerHTML = `<div class="empty-state"><strong>Unable to load</strong><span>${esc(error.message)}</span></div>`;
+    if (currentTransactionId === txnId)
+      drawerBody.innerHTML = `<div class="empty-state"><strong>${cashI18n.t("Unable to load")}</strong><span>${esc(cashI18n.error(error))}</span></div>`;
   }
 }
 
@@ -208,19 +211,19 @@ function editFields(transaction, data, classOptions, requiresClass) {
   const type = transaction.txn_type;
   const accounts = kinds => data.accounts.filter(account => !kinds || kinds.includes(account.kind));
   const input = (name, label, value, attributes = "") =>
-    `<label><span>${label}</span><input name="${name}" value="${esc(value ?? "")}" ${attributes}></label>`;
+    `<label><span data-i18n>${label}</span><input name="${name}" value="${esc(value ?? "")}" ${attributes}></label>`;
   const money = { inputmode: 'inputmode="decimal"' };
   const usd = Number(transaction.usd), mxn = Number(transaction.mxn);
   const mixed = (usd > 0 && mxn < 0) || (mxn > 0 && usd < 0);
   const fields = {
-    date: `<label><span>Date</span><input type="date" name="date" value="${esc(transaction.date)}" required></label>`,
+    date: `<label><span data-i18n>Date</span><input type="date" name="date" value="${esc(transaction.date)}" required></label>`,
     to_account: type === "expense"
-      ? `<label><span>Account code</span><select name="to_account">${optionRows(accounts(["expense"]), "account_id", "name", transaction.to_account)}</select></label>`
-      : `<label><span>Cash moved to</span><select name="to_account">${optionRows(accounts(), "account_id", "name", transaction.to_account)}</select></label>`,
+      ? `<label><span data-i18n>Account code</span><select name="to_account">${optionRows(accounts(["expense"]), "account_id", "name", transaction.to_account)}</select></label>`
+      : `<label><span data-i18n>Cash moved to</span><select name="to_account">${optionRows(accounts(), "account_id", "name", transaction.to_account)}</select></label>`,
     from_account: type === "exchange"
-      ? `<label><span>Cash account</span><select name="from_account">${optionRows(accounts(["safe", "signout"]), "account_id", "name", transaction.from_account)}</select></label>`
-      : `<label><span>Cash moved from</span><select name="from_account">${optionRows(accounts(), "account_id", "name", transaction.from_account)}</select></label>`,
-    class_code: `<label><span>Class code</span><select name="class_code" ${requiresClass ? "required" : ""}>${classOptions}</select></label>`,
+      ? `<label><span data-i18n>Cash account</span><select name="from_account">${optionRows(accounts(["safe", "signout"]), "account_id", "name", transaction.from_account)}</select></label>`
+      : `<label><span data-i18n>Cash moved from</span><select name="from_account">${optionRows(accounts(), "account_id", "name", transaction.from_account)}</select></label>`,
+    class_code: `<label><span data-i18n>Class code</span><select name="class_code" ${requiresClass ? "required" : ""}>${classOptions}</select></label>`,
     usd: input("usd", "USD", transaction.usd, money.inputmode),
     mxn: input("mxn", "MXN", transaction.mxn, money.inputmode),
     // Only receipts paid in one currency with change in the other carry a total.
@@ -233,20 +236,23 @@ function editFields(transaction, data, classOptions, requiresClass) {
       <input name="recipient" value="${esc(transaction.recipient || "")}" maxlength="60" ${transaction.recipient ? "required" : ""}></label>`,
     vendor: input("vendor", "Vendor", transaction.vendor),
     project: input("project", "Project", transaction.project),
-    description: `<label class="full"><span>${esc(cashI18n.t(type === "signout" ? "Purpose" : "Description"))}</span><input name="description" value="${esc(transaction.description)}" ${type === "signout" ? `maxlength="100" required ${transaction.purpose_locked ? "readonly" : ""}` : ""}></label>`,
-    notes: `<label class="full"><span>Notes</span><input name="notes" value="${esc(transaction.notes)}"></label>`,
+    description: `<label class="full"><span data-i18n>${type === "signout" ? "Purpose" : "Description"}</span><input name="description" value="${esc(transaction.description)}" ${type === "signout" ? `maxlength="100" required ${transaction.purpose_locked ? "readonly" : ""}` : ""}></label>`,
+    notes: `<label class="full"><span data-i18n>Notes</span><input name="notes" value="${esc(transaction.notes)}"></label>`,
   };
-  return (EDIT_FIELDS[type] || ["date", "description", "notes"]).map(name => fields[name]).join("");
+  const editable = transaction.payment_locked ? ["date"] : transaction.to_account === "UNALLOCATED_EXPENSE"
+    ? ["date", "usd", "mxn"] : EDIT_FIELDS[type] || ["date", "description", "notes"];
+  return editable.map(name => fields[name]).join("");
 }
 
 function renderDrawer(data) {
   const transaction = data.transaction;
-  document.getElementById("drawer-title").textContent =
-    `Transaction #${transaction.txn_id}`;
+  const title = document.getElementById("drawer-title");
+  Object.assign(title.dataset, { i18n: "Transaction #{id}", id: transaction.txn_id });
+  title.textContent = cashI18n.t(title.dataset.i18n, title.dataset);
   const requiresClass = transaction.posting_state === "active" &&
     transaction.txn_type === "expense" &&
     transaction.to_account !== "UNALLOCATED_EXPENSE";
-  const classOptions = `<option value="">${requiresClass ? "Choose class code" : "No class"}</option>` +
+  const classOptions = `<option value="" data-i18n>${requiresClass ? "Choose class code" : "No class"}</option>` +
     optionRows(data.classes, "class_code", "name", transaction.class_code);
   const documentsById = new Map();
   for (const document of data.documents) {
@@ -259,12 +265,12 @@ function renderDrawer(data) {
   const documents = documentsById.size ? [...documentsById.values()].map(document =>
     `<div class="scan-document"><a class="document-link" href="${esc(document.stream_url)}" data-document-id="${esc(document.document_id)}">
       <span class="pdf-mark">PDF</span><span><strong>${esc(document.reference)}</strong>
-      <small>${esc(document.doc_type === "statement" ? "No-receipt statement"
+       <small><span data-i18n>${esc(document.doc_type === "statement" ? "No-receipt statement"
         : document.doc_type === "purchase_log" ? "Purchase log"
         : document.doc_type === "physical_count" ? "Count sheet"
         : ["voucher", "support"].filter(role => document.roles.includes(role))
-          .map(role => documentRoles[role]).join(" and "))} · ${esc(document.page_count || "?")} page(s)</small></span></a>${transaction.posting_state === "active" && document.doc_type === "voucher" && document.roles.includes("voucher") ? cashReplaceScan.menu(document.document_id) : ""}</div>`).join("") :
-    `<p class="muted">No documents attached.</p>`;
+          .map(role => documentRoles[role]).join(" and "))}</span> · <span data-count="${esc(document.page_count || "?")}" data-i18n="{count} ${document.page_count === 1 ? "page" : "pages"}"></span></small></span></a>${transaction.posting_state === "active" && document.doc_type === "voucher" && document.roles.includes("voucher") ? cashReplaceScan.menu(document.document_id) : ""}</div>`).join("") :
+    `<p class="muted" data-i18n>No documents attached.</p>`;
   drawerBody.onclick = async event => {
     const replace = event.target.closest('[data-replace-scan]');
     if (replace) {
@@ -294,68 +300,69 @@ function renderDrawer(data) {
     `<p class="muted" data-i18n="No edits">${esc(cashI18n.t("No edits"))}</p>`;
   const stateLabel = transactionStatus(transaction);
   const stateFact = stateLabel
-    ? `<div class="fact"><span>Status</span><strong>${esc(stateLabel)}</strong></div>`
+    ? `<div class="fact"><span data-i18n>Status</span><strong data-i18n>${esc(stateLabel)}</strong></div>`
     : "";
   const openingWarning = transaction.txn_type === "opening"
-    ? `<p class="notice warning">Changing starting cash recalculates every
+    ? `<p class="notice warning" data-i18n>Changing starting cash recalculates every
        later transaction, so reports already sent will no longer match.</p>`
     : "";
   const signoutWorkspace = transaction.voucher_type === "signout" &&
     ["signout", "addendum"].includes(transaction.txn_type)
-    ? `<a class="btn ghost" href="/${esc(transaction.voucher_id)}">Open expense report</a>` : "";
+    ? `<a class="btn ghost" href="/${esc(transaction.voucher_id)}" data-i18n>Open expense report</a>` : "";
   const transactionWorkspace = transaction.incomplete && !transaction.missing_receipt
-    ? `<a class="btn primary" href="/transactions/${transaction.txn_id}">Finish this transaction</a>` : "";
+    && !transaction.count_id && !["bank_withdrawal", "exchange"].includes(transaction.txn_type)
+    ? `<a class="btn primary" href="/transactions/${transaction.txn_id}" data-i18n>Finish this transaction</a>` : "";
   const addendumPrint = transaction.voucher_id && transaction.addendum_id
-    ? `<a class="btn ghost" href="/voucher/${esc(transaction.voucher_id)}/addendum/${esc(transaction.addendum_id)}/print" target="_blank" rel="noopener">Print addendum</a>` : "";
+    ? `<a class="btn ghost" href="/voucher/${esc(transaction.voucher_id)}/addendum/${esc(transaction.addendum_id)}/print" target="_blank" rel="noopener" data-i18n>Print addendum</a>` : "";
   const directPayment = transaction.txn_type === "expense" &&
     transaction.from_account === "SAFE" && transaction.voucher_type === "direct_expense";
   const directAddendumPayment = directPayment && Boolean(transaction.addendum_id);
   const addAddendum = transaction.direct_addendum
-    ? `<button class="btn primary" type="button" id="add-direct-addendum">${esc(cashI18n.t("Add addendum"))}</button>` : "";
+    ? `<button class="btn primary" type="button" id="add-direct-addendum" data-i18n>Add addendum</button>` : "";
   const refundSources = transaction.direct_addendum?.refund_sources || [];
   const directAddendumMarkup = transaction.direct_addendum ? `<section class="drawer-section" id="direct-addendum-section" hidden>
-      <h3>${esc(cashI18n.t("Add addendum"))}</h3>
-      <p class="muted">${esc(cashI18n.t("Uses the original payment's account, class, project, and description."))}</p>
+      <h3 data-i18n>Add addendum</h3>
+      <p class="muted" data-i18n>Uses the original payment's account, class, project, and description.</p>
       <form id="direct-addendum-form" data-new-direct-addendum>
         <div class="form-grid two">
-          <label><span>${esc(cashI18n.t("Type"))}</span><select name="kind">
-            <option value="positive">${esc(cashI18n.t("Additional payment"))}</option>
-            <option value="return">${esc(cashI18n.t("Vendor refund"))}</option>
+          <label><span data-i18n>Type</span><select name="kind">
+            <option value="positive" data-i18n>Additional payment</option>
+            <option value="return" data-i18n>Vendor refund</option>
           </select></label>
-          <label id="direct-refund-source" hidden><span>${esc(cashI18n.t("Payment being refunded"))}</span>
+          <label id="direct-refund-source" hidden><span data-i18n>Payment being refunded</span>
             <select name="source_txn_id">${refundSources.map(source => `<option value="${source.txn_id}">${esc(source.reference)} · ${esc(source.date)} · USD ${cashMoney(source.usd)} · MXN ${cashMoney(source.mxn)}</option>`).join("")}</select></label>
-          <label><span>${esc(cashI18n.t("Date"))}</span><input name="date" type="date" value="${cashToday()}" required></label>
-          <label><span>${esc(cashI18n.t("Reason"))}</span><input name="reason" maxlength="200"></label>
+          <label><span data-i18n>Date</span><input name="date" type="date" value="${cashToday()}" required></label>
+          <label><span data-i18n>Reason</span><input name="reason" maxlength="200"></label>
           <label><span>USD</span><input name="usd" inputmode="decimal" min="0"></label>
           <label><span>MXN</span><input name="mxn" inputmode="decimal" min="0"></label>
-          <label><span>${esc(cashI18n.t("Approver name"))}</span><input name="approver_name" maxlength="60" value="${esc(transaction.direct_addendum.approver_name)}" readonly></label>
+          <label><span data-i18n>Approver name</span><input name="approver_name" maxlength="60" value="${esc(transaction.direct_addendum.approver_name)}" readonly></label>
         </div>
         <output class="drawer-status" role="alert"></output>
         <div class="workflow-action-buttons">
-          <button type="submit" class="btn primary" value="save">${esc(cashI18n.t("Save"))}</button>
-          <button type="submit" class="btn" value="print">${esc(cashI18n.t("Save and print addendum"))}</button>
+          <button type="submit" class="btn primary" value="save" data-i18n>Save</button>
+          <button type="submit" class="btn" value="print" data-i18n>Save and print addendum</button>
         </div>
       </form>
     </section>` : "";
   const addReceipt = !data.inbox ? "" : data.inbox.length
     ? `<form id="add-receipt-form" class="add-receipt-form">
-        <label><span>Add receipt</span><select name="document_id" required>
-          <option value="">Choose from inbox</option>
+        <label><span data-i18n>Add receipt</span><select name="document_id" required>
+          <option value="" data-i18n>Choose from inbox</option>
           ${data.inbox.map(doc => `<option value="${esc(doc.document_id)}">${esc(doc.display_name || doc.document_id)}</option>`).join("")}
         </select></label>
         <output class="drawer-status" role="alert"></output>
-        <button class="btn">Add receipt</button></form>`
-    : `<p class="muted">To add a receipt, first <a href="/capture">capture it</a>.</p>`;
+        <button class="btn" data-i18n>Add receipt</button></form>`
+    : `<a class="btn ghost" href="/capture" data-i18n>Capture receipt</a>`;
   const attachReceipt = transaction.incomplete &&
     ["bank_withdrawal", "exchange"].includes(transaction.txn_type)
-    ? `<a class="btn primary" href="/review?item=${transaction.txn_type === "exchange" ? "exchange" : "withdrawal"}:${transaction.txn_id}">Attach receipt</a>`
+    ? `<a class="btn primary" href="/review?item=${transaction.txn_type === "exchange" ? "exchange" : "withdrawal"}:${transaction.txn_id}" data-i18n>Attach receipt</a>`
     : transaction.count_id ? `<a class="btn ghost" href="/balances/count/${transaction.count_id}/print"
-        target="_blank" rel="noopener">Print count sheet</a>${transaction.incomplete
-        ? ` <a class="btn primary" href="/review?item=count:${transaction.count_id}">Attach count sheet</a>` : ""}` : "";
+        target="_blank" rel="noopener" data-i18n>Print count sheet</a>${transaction.incomplete
+        ? ` <a class="btn primary" href="/review?item=count:${transaction.count_id}" data-i18n>Attach count sheet</a>` : ""}` : "";
   drawerBody.innerHTML = `<section class="drawer-summary">
       <div class="fact-grid">
-        <div class="fact"><span>Type</span><strong>${esc(typeLabel(transaction.txn_type))}</strong></div>
-        <div class="fact"><span>Voucher</span><strong>${esc(transaction.voucher_id || "—")}</strong></div>
+        <div class="fact"><span data-i18n>Type</span><strong data-i18n>${esc(typeLabel(transaction.txn_type))}</strong></div>
+        <div class="fact"><span data-i18n>Voucher</span><strong>${esc(transaction.voucher_id || "—")}</strong></div>
         ${stateFact}
       </div>
       <div class="workflow-action-buttons">
@@ -367,31 +374,32 @@ function renderDrawer(data) {
     </section>
     ${directAddendumMarkup}
     <form id="history-edit-form" class="drawer-section">
-      <h3>Edit</h3>
+      <h3 data-i18n>Edit</h3>
       ${openingWarning}
       <div class="form-grid two">${editFields(transaction, data, classOptions, requiresClass)}
-        <label class="full"><span>Reason for change</span><textarea name="reason" rows="2"></textarea></label>
+        <label class="full"><span data-i18n>Reason for change</span><textarea name="reason" rows="2"></textarea></label>
       </div>
-      <details class="ledger-advanced"><summary>Order on this date</summary>
-        <label><span>Position among this day's transactions</span><input type="number" name="same_day_seq" min="0" value="${transaction.same_day_seq}" required>
-          <small>Change only when this event happened before another one on the same day.</small></label>
+      <details class="ledger-advanced"><summary data-i18n>Order on this date</summary>
+        <label><span data-i18n>Position among this day's transactions</span><input type="number" name="same_day_seq" min="0" value="${transaction.same_day_seq}" required>
+          <small data-i18n>Change only when this event happened before another one on the same day.</small></label>
       </details>
       <output class="drawer-status" role="alert"></output>
-      <button class="btn primary" ${transaction.posting_state !== "active" ? "disabled" : ""}>Save changes</button>
+      <button class="btn primary" ${transaction.posting_state !== "active" ? "disabled" : ""} data-i18n>Save changes</button>
     </form>
-    <section class="drawer-section"><h3>Documents</h3>
+    <section class="drawer-section"><h3 data-i18n>Documents</h3>
       <div class="drawer-documents">${documents}</div>${attachReceipt}${addReceipt}</section>
     <section class="drawer-section"><h3 data-i18n="Edit history">${esc(cashI18n.t("Edit history"))}</h3>${edits}</section>
     ${transaction.posting_state === "active" ? `<form id="void-form" class="drawer-section danger-zone">
-      <h3>Void</h3>
-      <p>${directAddendumPayment
-        ? cashI18n.t("Voids this addendum only. The original payment and other addenda are unchanged.")
+      <h3 data-i18n>Void</h3>
+      <p data-i18n data-voucher="${esc(transaction.voucher_id)}">${directAddendumPayment
+        ? "Voids this addendum only. The original payment and other addenda are unchanged."
         : directPayment
-        ? esc(cashI18n.t("Voids the whole payment, voucher {voucher}, and all of its addenda. They stay in history but no longer count in balances or reports.", { voucher: transaction.voucher_id }))
+        ? "Voids the whole payment, voucher {voucher}, and all of its addenda. They stay in history but no longer count in balances or reports."
         : "The transaction stays in history but no longer counts in balances or reports."}</p>
-      <label><span>Reason</span><textarea name="reason" rows="2" required></textarea></label>
+      <label><span data-i18n>Reason</span><textarea name="reason" rows="2" required></textarea></label>
       <output class="drawer-status" role="alert"></output>
-      <button class="btn danger">${directAddendumPayment ? cashI18n.t("Void addendum") : directPayment ? "Void payment" : "Void transaction"}</button></form>` : ""}`;
+      <button class="btn danger" data-i18n>${directAddendumPayment ? "Void addendum" : directPayment ? "Void payment" : "Void transaction"}</button></form>` : ""}`;
+  cashI18n.apply(drawerBody);
 
   const directAddendumForm = document.getElementById("direct-addendum-form");
   const directAddendumSection = document.getElementById("direct-addendum-section");
@@ -439,16 +447,17 @@ function renderDrawer(data) {
   const editForm = document.getElementById("history-edit-form");
   editForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (transaction.txn_type === "opening" && !(await cashConfirm("Change the starting cash?", {
-      message: "Every later transaction is recalculated.", confirmLabel: "Change" }))) return;
+    if (transaction.txn_type === "opening" && !(await cashConfirm(cashI18n.t("Change the starting cash?"), {
+      message: cashI18n.t("Every later transaction is recalculated."),
+      confirmLabel: cashI18n.t("Change"), cancelLabel: cashI18n.t("Cancel") }))) return;
     const form = new FormData(editForm);
     const status = editForm.querySelector("output");
     const body = Object.fromEntries(form.entries());
     body.expected_version = transaction.version;
-    status.textContent = "Saving…";
+    status.textContent = cashI18n.t("Saving…");
     try {
       await cashCommand(`/api/ledger/${transaction.txn_id}`, body, { method: "PATCH" });
-      status.textContent = "Saved.";
+      status.textContent = cashI18n.t("Saved.");
       await load(currentFilterQuery());
       await openTransaction(transaction.txn_id);
     } catch (error) { status.textContent = cashI18n.error(error); }
@@ -456,13 +465,13 @@ function renderDrawer(data) {
   document.getElementById("add-receipt-form")?.addEventListener("submit", async event => {
     event.preventDefault();
     const status = event.target.querySelector("output");
-    status.textContent = "Saving…";
+    status.textContent = cashI18n.t("Saving…");
     try {
       await cashCommand(`/api/ledger/${transaction.txn_id}/receipts`, {
         document_id: new FormData(event.target).get("document_id") });
       await load(currentFilterQuery());
       await openTransaction(transaction.txn_id);
-    } catch (error) { status.textContent = error.message; }
+    } catch (error) { status.textContent = cashI18n.error(error); }
   });
   document.getElementById("void-form")?.addEventListener("submit", async event => {
     event.preventDefault();
@@ -470,15 +479,15 @@ function renderDrawer(data) {
     const status = event.target.querySelector("output");
     if (!(await cashConfirm(directAddendumPayment ? cashI18n.t("Void addendum {addendum}?", { addendum: transaction.addendum_id })
                                           : directPayment ? cashI18n.t("Void payment {voucher} and all of its addenda?", { voucher: transaction.voucher_id })
-                                          : `Void transaction #${transaction.txn_id}?`,
-      { message: "It stays in history but no longer counts in balances or reports.",
-        confirmLabel: "Void", danger: true }))) return;
+                                          : cashI18n.t("Void transaction #{id}?", { id: transaction.txn_id }),
+      { message: cashI18n.t("It stays in history but no longer counts in balances or reports."),
+        confirmLabel: cashI18n.t("Void"), cancelLabel: cashI18n.t("Cancel"), danger: true }))) return;
     try {
       await cashCommand(`/api/ledger/${transaction.txn_id}/void`, {
         expected_version: transaction.version, reason: form.get("reason") });
       await load(currentFilterQuery());
       await openTransaction(transaction.txn_id);
-    } catch (error) { status.textContent = error.message; }
+    } catch (error) { status.textContent = cashI18n.error(error); }
   });
 }
 

@@ -20,19 +20,11 @@ readonly CONFIG_DIR="${CASH_CONFIG_DIR:-${HOME}/.config/cash-27}"
 readonly COMPOSE_ENV="${CASH_COMPOSE_ENV:-${CONFIG_DIR}/compose.env}"
 STAGING=""
 
+source "${PROJECT_ROOT}/deploy/runtime.sh"
+
 fail() {
     printf 'Drive restore stopped: %s\n' "$*" >&2
     exit 1
-}
-
-compose() {
-    CASH_CONFIG_DIR="${CONFIG_DIR}" "${PROJECT_ROOT}/deploy/compose.sh" "$@"
-}
-
-read_value() {
-    local name="$1" line
-    line="$(grep -m1 -E "^${name}=" "${COMPOSE_ENV}" || true)"
-    printf '%s' "${line#*=}"
 }
 
 remove_staging() {

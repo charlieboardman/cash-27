@@ -28,7 +28,7 @@ function renderType() {
   notesFields.hidden = false;
   form.elements.recipient.required = direct || signout;
   form.elements.purpose.required = direct || signout;
-  recipientLabel.textContent = signout ? "Recipient" : "Vendor";
+  recipientLabel.textContent = cashI18n.t(signout ? "Recipient" : "Vendor");
   submitButton.hidden = !(direct || signout);
   statusOut.textContent = "";
 }
@@ -70,7 +70,7 @@ form.addEventListener("submit", async event => {
   }
 
   statusOut.className = "";
-  statusOut.textContent = "Saving…";
+  statusOut.textContent = cashI18n.t("Saving…");
   saving = true;
   saveButton.disabled = submitButton.disabled = true;
   try {
@@ -83,14 +83,14 @@ form.addEventListener("submit", async event => {
     }
     const destination = `/transactions/${saved.txn_ids[0]}`;
     statusOut.className = "success";
-    statusOut.textContent = printVoucher && saved.print_url
-      ? `Saved ${id}. Opening printable form…`
-      : `Saved ${id}. Opening transaction…`;
+    statusOut.textContent = cashI18n.t(printVoucher && saved.print_url
+      ? "Saved {id}. Opening printable form…"
+      : "Saved {id}. Opening transaction…", { id });
     window.location.assign(destination);
   } catch (error) {
     if (printTab) printTab.close();
     statusOut.className = "error";
-    statusOut.textContent = error.message || "Could not save the form.";
+    statusOut.textContent = cashI18n.error(error);
   } finally {
     saving = false;
     saveButton.disabled = submitButton.disabled = false;
@@ -98,4 +98,5 @@ form.addEventListener("submit", async event => {
 });
 
 form.elements.date.value = cashToday();
+document.addEventListener("language-change", renderType);
 renderType();

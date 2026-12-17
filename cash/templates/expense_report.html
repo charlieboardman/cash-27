@@ -1,15 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ voucher_id }} expense report{% endblock %}
 {% block main_class %}er-main{% endblock %}
-{% block head %}<script src="/static/js/i18n.js?v={{ asset_version }}"></script>{% endblock %}
 {% block body %}
 <link rel="stylesheet" href="/static/css/expense-report.css?v={{ asset_version }}">
 <div class="er" id="expense-report" data-voucher="{{ voucher_id }}"
      data-admin="{{ 'true' if admin else 'false' }}" data-approver="{{ default_approver_name }}">
-  <div class="language-toggle" role="group" aria-label="Language / Idioma">
-    <button type="button" lang="en" data-language="en" aria-pressed="true">English</button>
-    <button type="button" lang="es" data-language="es" aria-pressed="false">Español</button>
-  </div>
   <header class="er-header">
     <div>
       <p class="er-kicker" data-i18n="Expense report">Expense report</p>
@@ -39,7 +34,7 @@
   <output id="er-message" class="notice" role="status" hidden></output>
   <p id="er-review" class="er-review" hidden></p>
 
-  <section class="er-summary" aria-label="Cash summary">
+  <section class="er-summary" aria-label="Cash summary" data-i18n-aria-label>
     <div><span data-i18n="Cash received">Cash received</span><strong id="er-received">—</strong></div>
     <div><span id="er-balance-label" data-i18n="Remaining">Remaining</span>
       <strong id="er-balance">—</strong>
@@ -47,6 +42,7 @@
                            data-i18n="Approve report">Approve report</button>{% endif %}</div>
   </section>
   <div id="er-balance-help" class="er-balance-help"></div>
+  <div id="er-tasks" aria-live="polite"></div>
 
   {% if not admin %}
   <section id="er-guide" class="er-guide" aria-labelledby="er-guide-title" hidden>
@@ -63,7 +59,7 @@
     <ol class="er-guide-steps">
       <li><div>
         <h3 data-i18n="Add each purchase">Add each purchase</h3>
-        <p data-i18n="Select “Add a receipt or purchase”. Use one row per receipt.">Select “Add a receipt or purchase”. Use one row per receipt.</p>
+        <p data-i18n="Select “Add purchase”. Use one row per receipt.">Select “Add purchase”. Use one row per receipt.</p>
       </div></li>
       <li><div>
         <h3 data-i18n="Fill in the row">Fill in the row</h3>
@@ -119,13 +115,9 @@
       <button type="button" class="btn primary" id="er-bulk-apply" data-i18n="Apply to selected">Apply to selected</button>
     </div>
     <ol id="er-rows" class="er-rows"></ol>
-    {% if admin %}
-    <p id="er-empty" class="er-empty" hidden data-i18n="Add a row for each receipt.">Add a row for each receipt.</p>
-    <button type="button" class="btn primary er-add" id="er-add" data-i18n="Add row">Add row</button>
-    {% else %}
     <p id="er-empty" class="er-empty" hidden data-i18n="No receipts or purchases yet.">No receipts or purchases yet.</p>
-    <button type="button" class="btn primary er-add" id="er-add" data-i18n="Add a receipt or purchase">Add a receipt or purchase</button>
-    {% endif %}
+    <button type="button" class="btn primary er-add" id="er-add" data-i18n="Add purchase">Add purchase</button>
+    {% if admin %}<button type="button" class="btn" id="er-cash-actions" data-i18n="Cash actions">Cash actions</button>{% endif %}
     <a class="btn ghost" id="er-print-statements" href="/{{ voucher_id }}/statements" target="_blank" rel="noopener"
        data-i18n="Print missing statements" hidden>Print missing statements</a>
     {% if admin %}<ul id="er-log-scans" class="er-list" hidden></ul>{% endif %}

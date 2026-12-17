@@ -26,7 +26,7 @@ cashEntryForm.addEventListener("submit", async event => {
   const rate = values.get("rate");
   if (rate) body.assigned_rate_milli = Math.round(Number.parseFloat(rate) * 1000);
   cashEntryStatus.className = "";
-  cashEntryStatus.textContent = "Saving…";
+  cashEntryStatus.textContent = cashI18n.t("Saving…");
   button.disabled = true;
   try {
     await cashCommand(`/api/entries/${cashEntryKind}`, body);
@@ -35,13 +35,13 @@ cashEntryForm.addEventListener("submit", async event => {
       return;
     }
     cashEntryStatus.className = "success";
-    cashEntryStatus.textContent = "Donation saved.";
+    cashEntryStatus.textContent = cashI18n.t("Donation saved.");
     cashEntryForm.reset();
     cashEntryForm.elements.date.value = cashToday();
     updateCashEntryRate();
   } catch (error) {
     cashEntryStatus.className = "error";
-    cashEntryStatus.textContent = error.message;
+    cashEntryStatus.textContent = cashI18n.error(error);
   } finally { button.disabled = false; }
 });
 

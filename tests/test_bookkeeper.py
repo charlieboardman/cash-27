@@ -147,9 +147,15 @@ def test_cash_ledger_matches_existing_export_and_period_filters(desk):
     for a, e in zip(actual, expected, strict=True):
         for new, old in [('Date', 'date'), ('MXN','mxn'), ('ER','ER'), ('USD','usd'), ('Calc USD','calc_usd'), ('Safe Balance USD','Safe Balance USD'), ('Safe Balance MXN','Safe Balance MXN')]:
             assert a[new] == e[old]
-    with archive(client, 'fy=2027&start=2026-09-03&end=2026-09-03') as bundle:
+    day = 'fy=2027&start=2026-09-03&end=2026-09-03'
+    page = client.get('/reports?' + day)
+    assert 'Allocation 1' in page.text and 'Unattached purchase' not in page.text
+    raw = client.get('/api/export/transactions.xlsx?' + day)
+    workbook = load_workbook(io.BytesIO(raw.data))
+    assert [cell.value for cell in workbook['FY2027']['A'][1:]] == ['2026-09-03'] * 2
+    with archive(client, day) as bundle:
         rows = list(csv.DictReader(io.StringIO(bundle.read('report.csv').decode())))
-        assert len(rows) == 2
+        assert [row['Date'] for row in rows] == ['2026-09-03'] * 2
     with archive(client, 'fy=2028') as bundle:
         assert len(list(csv.DictReader(io.StringIO(bundle.read('report.csv').decode())))) == 0
 
@@ -200,7 +206,7 @@ def test_direct_expense_receipts_are_named_by_receipt_number(desk):
         conn.execute("INSERT INTO transaction_documents(txn_id,document_id,role) VALUES (?,?,'support')",
                      (payment, did))
     html = client.get('/reports/bookkeeper?export_type=expenses&fy=2027').get_data(as_text=True)
-    assert '<small>Voucher and receipt</small>' in html
+    assert '>Voucher and receipt</small>' in html
     with archive(client) as bundle:
         names = set(bundle.namelist())
         assert {'documents/FY27-0002.pdf', 'documents/FY27-0002-R1.pdf',
@@ -275,10 +281,11 @@ def test_direct_expense_addenda_grouped_with_net_totals_and_family_documents(des
     assert f'title="{aid1}">A1</small>' in response.text
     assert f'title="{aid2}">A2</small>' in response.text
     assert 'Net voucher total' in response.text
-    assert 'MXN 178.25 · USD 115.00 · Calc USD 126.50' in response.text
+    totals = 'MXN 178.25 · USD 115.00 · <span data-i18n>Calc USD</span> 126.50'
+    assert totals in response.text
     with archive(client, query) as bundle:
         html = bundle.read('index.html').decode()
-        assert 'MXN 178.25 · USD 115.00 · Calc USD 126.50' in html
+        assert totals in html
         manifest = json.loads(bundle.read('manifest.json'))
         assert len(manifest['rows']) == 3
         assert len(manifest['documents']) == 4

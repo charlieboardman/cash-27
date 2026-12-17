@@ -9,15 +9,8 @@
     const button = document.getElementById("rail-toggle");
     if (!button) return;
     const render = () => {
-      let language = global.cashI18n?.language;
-      if (!language) {
-        try { language = localStorage.getItem("cash-language"); } catch (_) {}
-      }
-      const label = language === "es"
-        ? (railCollapsed ? "Expandir" : "Contraer")
-        : (railCollapsed ? "Expand" : "Collapse");
-      const title = language === "es" ? `${label} navegación` : `${label} navigation`;
-      button.querySelector(".rail-toggle-label").textContent = label;
+      const title = cashI18n.t(railCollapsed ? "Expand navigation" : "Collapse navigation");
+      button.querySelector(".rail-toggle-label").textContent = cashI18n.t(railCollapsed ? "Expand" : "Collapse");
       button.setAttribute("aria-expanded", String(!railCollapsed));
       button.setAttribute("aria-label", title);
       button.title = title;
@@ -263,6 +256,8 @@
     draft: "Draft", pending: "Open", open: "Open", submitted: "Submitted",
     approved: "Approved", complete: "Complete", closed: "Closed",
     void: "Void", superseded: "Replaced",
+    inbox: "Inbox", signee_draft: "Recipient draft", package_submitted: "Submitted",
+    filed: "Filed", discarded: "Discarded", missing: "Missing",
   };
   const fallback = value => String(value || "").replaceAll("_", " ")
     .replace(/^./, first => first.toUpperCase());
@@ -283,10 +278,24 @@
   };
 
   global.cashDocumentPending = doc => ["queued", "running"].includes(doc?.processing?.status);
+  global.cashInbox = async () => (await global.cashApi("/api/documents/inbox")).documents;
+  global.cashReadyDocuments = documents => documents.filter(doc => !global.cashDocumentPending(doc));
+  global.cashWatchInbox = (refresh) => {
+    let busy = false;
+    async function tick() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try { await refresh({ background: true }); }
+      catch (_) { /* Keep the last successful list through an outage. */ }
+      finally { busy = false; }
+    }
+    document.addEventListener("visibilitychange", tick);
+    global.setInterval(tick, 2000);
+  };
   global.cashDocumentProcessing = doc => global.cashDocumentPending(doc)
-    ? '<span class="document-processing" role="status"><span class="processing-spinner" aria-hidden="true"></span>Document processing…</span>'
+    ? `<span class="document-processing" role="status"><span class="processing-spinner" aria-hidden="true"></span>${cashI18n.t("Document processing…")}</span>`
     : doc?.processing?.status === "failed"
-    ? '<span class="document-processing-failed" role="status">Processing failed; review this document manually.</span>' : "";
+    ? `<span class="document-processing-failed" role="status">${cashI18n.t("Processing failed; review this document manually.")}</span>` : "";
   global.cashDocumentStream = doc => doc.stream_url ||
     `/api/documents/${encodeURIComponent(doc.document_id)}/${encodeURIComponent(doc.document_id)}.pdf?v=${encodeURIComponent(doc.sha256 || "")}`;
 
@@ -299,6 +308,19 @@
     const triggers = [...document.querySelectorAll(".global-search-trigger")];
     let timer = null;
     let revision = 0;
+    const subtitle = ({ kind, id, details }) => {
+      const { t } = cashI18n;
+      if (kind === "document") {
+        const count = details.page_count;
+        return [id, t(global.cashLabels.status(details.state)),
+          count == null ? "" : t(count === 1 ? "{count} page" : "{count} pages", { count }),
+          details.date].filter(Boolean).join(" · ");
+      }
+      return [`Txn-${id}`, t(global.cashLabels.type(details.txn_type)), details.date,
+        details.voucher_id, `${details.from_account} → ${details.to_account}`,
+        details.posting_state === "active" ? "" : t(global.cashLabels.status(details.posting_state))]
+        .filter(Boolean).join(" · ");
+    };
     const icon = kind => kind === "document"
       ? '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h6"/></svg>'
       : '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zm20 0h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
@@ -363,19 +385,20 @@
           const data = await global.cashApi(`/api/search?q=${encodeURIComponent(query)}`);
           if (current !== revision) return;
           results.innerHTML = data.results.length ? data.results.map(result => {
-            const url = result.kind === "document"
+            const url = result.url.endsWith("/preview")
               ? `${result.url}?back=${encodeURIComponent(location.pathname + location.search)}`
               : result.url;
             return `<a class="global-search-result" role="option" href="${global.cashEsc(url)}">
               ${icon(result.kind)}<span><strong>${global.cashEsc(result.title)}</strong>
-              <small>${global.cashEsc(result.subtitle)}</small></span></a>`;
+              <small>${global.cashEsc(subtitle(result))}</small></span></a>`;
           }).join("")
-            : '<p class="global-search-empty">No matching transactions or documents</p>';
+            : `<p class="global-search-empty">${cashI18n.t("No matching transactions or documents")}</p>`;
         } catch (_) {
           if (current === revision) results.innerHTML =
-            '<p class="global-search-empty">Search unavailable</p>';
+            `<p class="global-search-empty">${cashI18n.t("Search unavailable")}</p>`;
         }
       }, 180);
     });
+    document.addEventListener("language-change", () => input.dispatchEvent(new Event("input")));
   });
 })(window);

@@ -11,15 +11,11 @@ readonly HEALTH_ATTEMPTS="${CASH_UPGRADE_HEALTH_ATTEMPTS:-30}"
 readonly HEALTH_DELAY="${CASH_UPGRADE_HEALTH_DELAY:-1}"
 COMPOSE_BACKUP=""
 
+source "${PROJECT_ROOT}/deploy/runtime.sh"
+
 fail() {
     printf 'Upgrade stopped: %s\n' "$*" >&2
     exit 1
-}
-
-read_value() {
-    local name="$1" line
-    line="$(grep -m1 -E "^${name}=" "${COMPOSE_ENV}" || true)"
-    printf '%s' "${line#*=}"
 }
 
 write_image() {
@@ -38,20 +34,6 @@ write_image() {
     fi
     chmod 0600 -- "${temporary}"
     mv -f -- "${temporary}" "${COMPOSE_ENV}"
-}
-
-wait_for_health() {
-    local attempt
-    for ((attempt = 1; attempt <= HEALTH_ATTEMPTS; attempt += 1)); do
-        if curl --silent --show-error --fail --max-time 2 \
-            "${HEALTH_URL}" >/dev/null 2>&1 &&
-                CASH_CONFIG_DIR="${CONFIG_DIR}" "${PROJECT_ROOT}/deploy/compose.sh" \
-                    exec -T document-worker python -m cash.document_worker health >/dev/null 2>&1; then
-            return 0
-        fi
-        sleep "${HEALTH_DELAY}"
-    done
-    return 1
 }
 
 cleanup() {
@@ -116,21 +98,17 @@ main() {
     trap cleanup EXIT
     cp -- "${COMPOSE_ENV}" "${COMPOSE_BACKUP}"
     write_image "${new_app}"
-    if ! CASH_CONFIG_DIR="${CONFIG_DIR}" "${PROJECT_ROOT}/deploy/compose.sh" \
-            up --detach --remove-orphans || ! wait_for_health; then
+    if ! compose up --detach --remove-orphans || ! wait_for_health worker; then
         printf 'The new application did not become healthy; restoring prior images...\n' >&2
-        CASH_CONFIG_DIR="${CONFIG_DIR}" "${PROJECT_ROOT}/deploy/compose.sh" \
-            ps >&2 || true
+        compose ps >&2 || true
         cp -- "${COMPOSE_BACKUP}" "${COMPOSE_ENV}"
         chmod 0600 -- "${COMPOSE_ENV}"
-        CASH_CONFIG_DIR="${CONFIG_DIR}" "${PROJECT_ROOT}/deploy/compose.sh" \
-            up --detach --remove-orphans \
+        compose up --detach --remove-orphans \
             || fail "the prior image references were restored, but the Compose stack could not start."
-        if wait_for_health; then
+        if wait_for_health worker; then
             fail "the new images failed their health check. The prior images are running again. Database migrations, if any, were not reversed."
         fi
-        CASH_CONFIG_DIR="${CONFIG_DIR}" "${PROJECT_ROOT}/deploy/compose.sh" \
-            ps >&2 || true
+        compose ps >&2 || true
         fail "both the new images and attempted code rollback failed their health checks."
     fi
 

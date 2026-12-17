@@ -3,17 +3,17 @@
 {% block title %}Capture{% endblock %}
 {% block main_class %}workspace-main{% endblock %}
 {% block body %}
-<header class="page-header"><h1 class="page-title">Capture</h1></header>
+<header class="page-header"><h1 class="page-title" data-i18n="Capture">Capture</h1></header>
 
 <output id="capture-saved" class="notice capture-saved" role="status" hidden></output>
 
 <section class="card receipt-builder" id="capture-document-picker"
          aria-labelledby="capture-pages-heading">
   <div class="receipt-builder-heading">
-    <h2 id="capture-pages-heading">New document</h2>
+    <h2 id="capture-pages-heading" data-i18n="New document">New document</h2>
     <span class="photo-count" data-picker-role="count" hidden>0</span>
   </div>
-  <p>One photo per page, or choose images and PDFs. Pages are combined in the
+  <p data-i18n="One photo per page, or choose images and PDFs. Pages are combined in the order shown.">One photo per page, or choose images and PDFs. Pages are combined in the
     order shown.</p>
   <input type="file" accept="image/*" capture="environment" multiple hidden
          data-picker-role="camera">
@@ -21,25 +21,25 @@
          hidden data-picker-role="files">
   <div class="receipt-source-actions">
     <button type="button" class="btn camera-button"
-            data-picker-action="camera">{{ icon('camera') }}Take photo</button>
+            data-picker-action="camera">{{ icon('camera') }}<span data-i18n="Take photo">Take photo</span></button>
     <button type="button" class="btn ghost" data-picker-action="files">
-      {{ icon('upload') }}Choose files</button>
+      {{ icon('upload') }}<span data-i18n="Choose files">Choose files</span></button>
   </div>
   <ol class="receipt-page-grid" data-picker-role="pages"></ol>
-  <p class="receipt-pages-empty" id="capture-empty" data-picker-role="empty">
+  <p class="receipt-pages-empty" id="capture-empty" data-picker-role="empty" data-i18n="Add a page to save this document.">
     Add a page to save this document.</p>
   <div class="toolbar capture-save">
-    <button id="go" class="btn primary" disabled aria-describedby="capture-empty">{{ icon('save') }}Save document</button>
+    <button id="go" class="btn primary" disabled aria-describedby="capture-empty">{{ icon('save') }}<span data-i18n="Save document">Save document</span></button>
     <output id="status" role="status"></output>
   </div>
 </section>
 
 <section>
   <div class="section-heading capture-inbox-heading">
-    <h2 class="page-title">Document inbox</h2>
-    <a class="btn ghost" href="/review">{{ icon('clipboard-check') }}Open Review</a>
+    <h2 class="page-title" data-i18n="Document inbox">Document inbox</h2>
+    <a class="btn ghost" href="/review">{{ icon('clipboard-check') }}<span data-i18n="Open Review">Open Review</span></a>
   </div>
-  <p id="inbox-offline" class="notice warning" role="status" hidden>Can't refresh the inbox right now.
+  <p id="inbox-offline" class="notice warning" role="status" hidden data-i18n="Can't refresh the inbox right now. Showing the last list; trying again.">Can't refresh the inbox right now.
     Showing the last list; trying again.</p>
   <ol id="inbox" class="capture-inbox"></ol>
 </section>

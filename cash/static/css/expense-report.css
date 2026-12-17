@@ -143,7 +143,9 @@ main.er-main { max-width: 980px; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
 
 .er-summary strong span, .er-bar-balance strong span { white-space: nowrap; }
 .er-bar-balance { display: none; }
-.er-summary.stale strong { opacity: .5; }
+#er-tasks { margin-block: .5rem; font-size: var(--text-s); }
+#er-tasks section { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; }
+#er-tasks button { text-align: start; }
 [aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
 
 /* Phone: the recipient's main device. Wrapped row titles, side-by-side short

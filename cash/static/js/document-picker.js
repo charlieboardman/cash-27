@@ -132,6 +132,7 @@
       render();
     });
 
+    document.addEventListener("language-change", render);
     return {
       get count() { return pages.length; },
       clear() {

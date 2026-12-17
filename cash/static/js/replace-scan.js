@@ -47,14 +47,14 @@
       async function refresh() {
         clearTimeout(timer);
         try {
-          const data = await cashApi('/api/documents/inbox');
+          const inbox = await cashInbox();
           if (!dialog.open) return;
           const selected = uploadedId || select.value;
-          documents = data.documents.filter(doc => !cashDocumentPending(doc));
+          documents = cashReadyDocuments(inbox);
           select.innerHTML = `<option value="">${esc(t('Choose a scan'))}</option>` + documents.map(doc =>
             `<option value="${esc(doc.document_id)}">${esc(doc.display_name || doc.document_id)}</option>`).join('');
           select.value = documents.some(doc => doc.document_id === selected) ? selected : '';
-          const pending = uploadedId && data.documents.some(doc => doc.document_id === uploadedId && cashDocumentPending(doc));
+          const pending = uploadedId && inbox.some(doc => doc.document_id === uploadedId && cashDocumentPending(doc));
           status.textContent = pending ? t('Processing scan…') : '';
           if (pending) timer = setTimeout(refresh, 1500);
           else uploadedId = null;

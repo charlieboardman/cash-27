@@ -77,6 +77,48 @@ def test_rows_are_drafts_until_approval_posts_them_atomically(desk):
     assert "receipts in progress" not in signouts.summary(conn, vid)["reasons"]
 
 
+def test_inbox_reassignment_preserves_row_and_invalidates_old_access(desk):
+    conn, client, _ = desk
+    vid = voucher(desk)
+    doc = document(conn)
+    row = add(desk, vid, document_id=doc, purpose="Taxi", usd="5")
+    original = row["receipt_reference"]
+    duplicate = call(desk, "post", f"/{vid}/api/rows", document_id=doc)
+    assert duplicate.json["error"]["code"] == "duplicate_document"
+    recipient = client.application.test_client()
+    csrf = data(recipient.post("/api/user-login", json={"password": "test"}))["csrf"]
+    refused = recipient.patch(f"/{vid}/api/rows/{row['id']}", headers={"X-CSRF": csrf},
+                              json={"rev": row["rev"], "submission_id": sid(), "return_to_inbox": True})
+    assert refused.json["error"]["code"] == "forbidden"
+    result = data(update(desk, vid, row, return_to_inbox=True))
+    [updated] = result["rows"]
+    assert updated["document"] is None and updated["purpose"] == "Taxi"
+    assert updated["receipt_reference"] == original
+    assert recipient.get(row["document"]["stream_url"]).status_code == 404
+    assert doc in {d["document_id"] for d in data(client.get("/api/documents/inbox"))["documents"]}
+    assert update(desk, vid, row, document_id=doc).status_code == 409
+    other = voucher(desk)
+    assert add(desk, other, document_id=doc)["document_id"] == doc
+
+
+def test_approval_checklist_uses_stable_references_and_one_replay(desk, monkeypatch):
+    _, _, post = desk
+    vid = voucher(desk)
+    row = expense(desk, vid, usd="15", date="2026-09-05")
+    expense(desk, vid, usd="5", date="2026-09-03", **coded())
+    data(post(f"/{vid}/api/report/submit-calculated"))
+    replays = []
+    replay = repo.replay_projected
+    monkeypatch.setattr(repo, "replay_projected", lambda conn: replays.append(1) or replay(conn))
+    view = report(desk, vid)
+    assert len(replays) == 1
+    assert view["entries"][-1] == {"row_id": row["id"]}
+    cash = view["cash_rows"]
+    assert cash["settled_balance"]["balanced"] and not cash["ready"]
+    assert cash["approval"]["requirements"] == [
+        {"code": "codes_required", "reference": "R1", "row_id": row["id"]}]
+
+
 def test_receipt_total_is_asked_for_only_when_signs_differ(desk):
     _, _, post = desk
     vid = voucher(desk, usd="50", mxn="500")
@@ -85,7 +127,9 @@ def test_receipt_total_is_asked_for_only_when_signs_differ(desk):
     mixed = expense(desk, vid, usd="20", mxn="-100", **coded())
     failed = post(f"/{vid}/api/report/submit")
     assert failed.status_code == 422
-    assert failed.get_json()["error"]["message"] == "Row 3: enter the receipt total in MXN"
+    error = failed.get_json()["error"]
+    assert error["message"] == "R3: enter the receipt total in MXN"
+    assert error["fields"]["row_id"] == mixed["id"]
     data(update(desk, vid, mixed, receipt_total="250"))
     assert post(f"/{vid}/api/report/submit").get_json()["error"]["code"] == "totals_do_not_add_up"
     add(desk, vid, kind="cash_return", usd="20", mxn="480")
@@ -137,7 +181,12 @@ def test_codes_can_be_set_on_many_rows_at_once(desk):
     vid = voucher(desk, usd="0", mxn="1000")
     plain = expense(desk, vid, mxn="100")
     split = expense(desk, vid, mxn="300", splits=[{"mxn": "100"}, {"mxn": "200"}])
-    view = data(call(desk, "post", f"/{vid}/api/rows/codes", row_ids=[plain["id"], split["id"]],
+    ids = [plain["id"], split["id"]]
+    partial = call(desk, "post", f"/{vid}/api/rows/codes", row_ids=ids, class_code="GENERAL",
+                   row_revs={plain["id"]: plain["rev"]})
+    assert partial.get_json()["error"]["code"] == "bad_request"
+    view = data(call(desk, "post", f"/{vid}/api/rows/codes", row_ids=ids,
+                     row_revs={r["id"]: r["rev"] for r in [plain, split]},
                      class_code="GENERAL", expense_account="EXP_PROGRAMS"))
     rows = {row["id"]: row for row in view["rows"]}
     assert rows[plain["id"]]["expense_account"] == "EXP_PROGRAMS"

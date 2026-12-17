@@ -10,7 +10,7 @@ import uuid
 from pypdf import PdfWriter
 
 from cash import repo
-from test_browser_workflows import expect, saved
+from browser_helpers import expect, saved
 from test_closeouts import approve, data, desk, document, receipt, voucher  # noqa: F401
 
 

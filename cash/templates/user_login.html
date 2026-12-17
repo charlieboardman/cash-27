@@ -9,10 +9,7 @@
 </head>
 <body class="login-body">
 <main class="login-card">
-<div class="language-toggle" role="group" aria-label="Language / Idioma">
-  <button type="button" lang="en" data-language="en" aria-pressed="true">English</button>
-  <button type="button" lang="es" data-language="es" aria-pressed="false">Español</button>
-</div>
+{% include "_language.html" %}
   <h1 data-i18n="Sign in to your expense report">Sign in to your expense report</h1>
   <form id="user-login-form">
     <div class="login-field"><label for="login-password" data-i18n="Shared password">Shared password</label>

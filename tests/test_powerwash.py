@@ -42,6 +42,7 @@ def installation(tmp_path):
     data.mkdir(parents=True)
     fake_bin.mkdir()
     shutil.copy2(PROJECT_ROOT / "powerwash.sh", checkout / "powerwash.sh")
+    shutil.copy2(PROJECT_ROOT / "deploy/runtime.sh", checkout / "deploy/runtime.sh")
     script = checkout / "powerwash.sh"
     script.write_text(script.read_text().replace('/cash27-backups', str(tmp_path / 'backups')))
     shutil.copy2(PROJECT_ROOT / "deploy" / "powerwash-backup.py",

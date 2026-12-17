@@ -916,44 +916,40 @@ contains active ledger movements that still need documents or accounting.
 `Expense reports` lists submitted expense reports awaiting approval; each opens
 on its own page (§12) and is never presented as a ledger row.
 
-Open items include:
-
-- sparse direct-expense, signout, and addendum rows in Transactions;
-- submitted expense reports in Expense reports;
-- opening, donation, correction, and recovery tasks.
-
-Each worklist line shows problem badges describing the blocker (for example:
-no voucher, unallocated, basis unresolved, report awaiting approval,
-age). The list filters and sorts by badge, age, voucher, and amount.
+The Transactions tab includes direct payments, signouts, addenda, exchanges,
+withdrawals and safe counts. A completed direct payment missing receipts appears
+once per voucher family and opens in Ledger. Each tab shows its count. If only
+expense reports await review, that tab opens first. Badges identify missing
+documents, missing codes or pending completion. Filter by need or search by
+reference, date, type, person, purpose or amount.
 
 While an item is open on a wide screen, the worklist remains visible with its
 selected position marked.
-Committing an item moves focus to the next open item; a `Commit & next`
-action commits and opens it directly. A quick-jump key reaches the filter box.
+`Complete & next` opens the next unfinished record in the filtered workspace.
+`F` focuses the filter and `J`/`K` move between records.
 
-On wide screens the review shell is a three-part spreadsheet workspace: a
-document panel on the left, a filtered table of open
-ledger-like rows in the center, and a right-side administrative workspace for
-the selected row. With no row selected the table takes the available space and
-the administrative workspace is absent. The evidence rail lists every
+Above 1200 px the document panel is on the left. On the right, the selected
+record opens below a scrollable table of open records. With no row selected
+the table takes the available space. The evidence rail lists every
 available inbox document newest first with thumbnail, readable name, and matching
 status. A compact header holds the count and Upload action, with a drop target
-and multi-page Capture link below. Selecting a document replaces the list with
+below. The Review header links to Capture. Selecting a document replaces the list with
 a separate preview inside the same panel, keeping its width stable. Preview
-controls include Back to documents, previous/next, and Open full size. Delete
+controls include Back to documents, previous/next, and Open original. Delete
 lives in the preview's overflow menu. Selecting evidence never requires typing
 or copying a document ID, and does not itself file it.
 
 Inbox documents appear only in the document panel, never as ledger rows.
-Every document slot attaches the same ways: `Choose from inbox` puts the
-panel into a picking state where one click attaches a document, `Upload`
+Every empty document slot offers `Attach`. `From inbox…` puts the panel
+into a picking state where one click attaches a document, `Upload…`
 captures and attaches a file, and a file or inbox card can be dropped on it.
 From a document's preview, `Attach to an existing transaction…` searches existing
 transactions awaiting paperwork by date, type, amount, person, or record,
 listing an open record first; attaching opens that workspace with the document
-staged, as a voucher or a receipt for a direct expense. A suggested match is
-offered first as `Attach to Txn-…`, with `Choose another transaction…` to search
-instead. Confirming a QR suggestion files its attachment; manual attachments
+staged, as a voucher or a receipt for a direct expense. A suggested match
+names the detected reference, for example `Attach to FY27-0042` or `Attach to
+Txn-123`, with `Choose another transaction…` to search instead.
+Confirming a QR suggestion files its attachment; manual attachments
 to a transaction workspace are staged until that record's save or file action.
 Prepared return and reimbursement addenda are also attachment targets, even
 before approval creates their ledger transactions. Both the QR suggestion and
@@ -962,46 +958,37 @@ from the inbox without posting cash or adding a transaction to the worklist.
 Outdated or already-filed settlement papers are excluded. Filing checks the
 selected addendum number so a stale selection cannot attach to replacement
 paper or replace another signed scan.
-Capture links each inbox document to its preview. The open record and tab are
-kept in the page address.
+`Add receipt to open signout…` searches by recipient, purpose, or signout ID.
+`Add purchase` attaches the scan and opens the new row on the shared report.
+The open Review record and tab are kept in the page address.
 `Create a new transaction` is a separate group with `Bank withdrawal` and
 `Currency exchange` actions. Those create a financial
 record and file its evidence together, rather than attaching to an existing row.
 
-Account and class selections start blank for new expense allocations and
-receipt submissions, including added splits. `Save progress` persists a direct
-expense's review fields, splits, and document selections independently of
-completion. Either code may still be blank and documents are optional when
-saving progress. The voucher remains pending, its original cash movement stays
+Account and class selections start blank for new payments and receipts.
+`Save progress` keeps the review fields, splits, and document selections.
+Either code may still be blank and documents are optional when saving progress.
+The voucher remains pending, its original cash movement stays
 active, and documents selected in saved progress are excluded from the inbox
-and its counts. Adding or removing a direct-expense receipt saves this progress
-automatically; uploaded receipts save once document processing finishes. Removing
+and its counts. Adding or removing a direct-expense receipt saves only document
+selections, preserving previously saved coding. Uploaded receipts save once
+document processing finishes. Confirming an inbox suggestion cannot replace
+a voucher already saved in the draft. `Split payment` allocates the recorded
+amounts; `Correct payment` uses an audited Ledger edit before voucher filing. Removing
 a receipt returns it to the inbox, and `Undo` saves the restored attachment.
-Reopening or refreshing Review restores the saved progress. `Save & review next`
-still validates all allocations and
-required paperwork before posting final rows and marking the voucher complete.
+Reopening or refreshing Review restores the saved progress. `Complete & next`
+validates all allocations and required paperwork before posting final rows
+and marking the voucher complete.
 
-The evidence rail has compact browsing and expanded reading widths. Selecting
-a document opens the reading width and a viewport-height preview without
-covering the work sheet; the administrator may collapse it again. Inbox cards
-show their upload names and may be dragged onto explicit document targets in
-the administrative workspace. A local PDF or image may also be dropped directly on a
-target, which uploads and assigns it in one action. An assigned document is
-shown by name and as a PDF preview inside that workspace, never merely as an
-anonymous `document attached` state.
+Overview, search and Capture open available inbox documents in Review or in
+the relevant report for statement, log and settlement QR matches. A QR match
+does not file a document or reserve a voucher during receipt autosave.
+Inbox cards show their upload names. Dropping a local PDF or image onto a
+document slot uploads and assigns it in one action. An assigned document
+appears by name with a link to its preview.
 
-Selecting a transaction highlights its stable table row and opens its
-administrative workspace on the right. The summary row remains the sole
-prominent presentation of its date, type, person, purpose, receipt value,
-native-currency cash, and blockers. The workspace repeats only the identity and
-cash amounts needed to maintain context, then contains the unfinished actions:
-document linking, account/class assignment, verification, or an exception
-decision. A submitted reconciliation package uses a compact receipt sheet
-inside the workspace whose receipt rows expose their account/class and
-verification controls.
-
-Below the wide-screen breakpoint, the administrative workspace becomes a
-right-side overlay. On a phone, the transaction list, selected transaction
+At 1200 px and below the editor and document panel open as right-side overlays.
+At 640 px and below the transaction list, selected transaction
 workspace, and document queue are separate full-screen layers. The mobile
 transaction list reduces each spreadsheet row to its record, person/purpose,
 USD/MXN cash, and blocker badges. Document targets open the queue as a picker;
@@ -1010,13 +997,10 @@ upload remains available from that picker. Drag-and-drop is an enhancement for
 pointer devices and is never required to complete a mobile workflow. Closing a
 workspace returns to the same transaction list rather than navigating away.
 
-The related document renders in the adjacent rail, not in a modal. A
-possible duplicate (same vendor, similar amount, nearby date) produces a
-warning before commit. Unsaved changes block navigation with an explicit
-discard-or-continue choice. A short undo window applies only to
-review-state actions such as returning a package or replacing an
-attachment. Saved ledger mistakes are repaired through the validated
-historical-edit workflow; separate later cash events use corrections.
+Unsaved changes block navigation with an explicit discard-or-continue choice.
+Removing a staged attachment offers Undo. Saved ledger mistakes are repaired
+through the validated historical-edit workflow; separate later cash events
+use corrections.
 Filing a signed voucher or addendum takes an explicit File action after the
 document is staged, and is not undone.
 
@@ -1077,13 +1061,19 @@ remaining, and attached document. Important amounts use a conventional,
 readable typeface at normal text size; monospaced type is reserved for short
 technical identifiers and keyboard hints.
 
+Login, the application shell and the offline bookkeeper view offer English and
+Mexican Spanish. The browser remembers the language. Switching languages
+preserves entered values, names, descriptions and document references.
+Settings groups people and access under People, account and class codes
+under Accounting, and backup, export and restore tools under System.
+
 ## 12. Expense reports
 
 `/FY##-NNNN` is a signout's expense report: one page for its recipient and the
 administrator. The recipient reaches it with the shared employee password; the
 initial release uses no per-person account, secret URL, QR token, or revocation
 system. The administrator sees the same report with approval, correction,
-paperwork, and settlement tools and without the English/Spanish toggle. The
+paperwork, and settlement tools. Both roles have the English/Spanish toggle. The
 link is case-insensitive: any casing redirects to the canonical uppercase URL.
 
 The report is a list of rows. Each row is one of:
@@ -1096,28 +1086,32 @@ The report is a list of rows. Each row is one of:
   each with its own USD/MXN amount, purpose, codes, and receipt-total share for
   mixed-sign rows. The parts must add up to the row. A row without a receipt
   needs an explanation and, before approval, a signed no-receipt statement.
-- **Cash returned** or **Reimbursement requested**: a nonnegative USD/MXN
-  declaration of cash left over or personal money spent, with an optional note.
+- **Cash return** or **Reimbursement**: calculated from the signout and its
+  pending purchases and missing cash. Older manual declarations remain readable.
 
-Rows are added with one button and edited in place. Each row saves itself
-shortly after typing stops; blank amounts mean zero. Each row carries its own
-revision, so an edit made from a stale screen is refused rather than
-overwriting a newer one, while edits to different rows never conflict. Rows
-are working data until approval, so a failed save is shown and sent again with
-the next edit or Try again; a save refused as stale asks for a reload. Ledger
+Both roles use **Add purchase**. Administrators also have **Cash actions**.
+Row deletion requires confirmation. Removing a receipt offers Undo; an admin
+can explicitly return an unapproved scan to the inbox for reassignment.
+Each row saves itself shortly after typing stops; blank amounts mean zero.
+Each row carries its own revision. An edit made from a stale screen is
+refused and asks for a reload. Failed saves are shown and retried on the next
+edit or with `Retry saving`. After a lost response, the original submission
+ID is retried before sending later edits. Ledger
 commands, including approval, keep their submission ID across a lost reply
 (`cashCommand` in `common.js`). Several rows can be
-selected, or all at once, to set class and account codes together; the
-recipient may code rows and the administrator may change the codes. Camera
+selected, or all at once, to set class and account codes together. A change
+to any selected row on another screen prevents the entire batch from saving.
+The recipient may code rows and the administrator may change the codes. Camera
 images and PDF pages normalize into one hashed PDF per receipt, which can be
 replaced or removed until the row is approved.
 
 **Remaining** is the signout's ledger balance less unapproved expenses and
 missing cash. When that amount is nonzero, a cash return or reimbursement row
-is prepared for it; once its signed addendum is filed, that row is complete and
-counts in the report total like every other row. No addendum is needed when the
-receipts already bring the total to zero. **Approve report** stays manual and is
-enabled when every row is complete and the remaining amount is zero. Filing
+is prepared for it, except for an implied exchange. Current prepared paper
+counts in the total even before filing. Cash balance, submission requirements
+and approval requirements are distinct. The latter include valid coding,
+receipts or statements, the voucher, addenda and exchange receipts.
+Outstanding tasks link by stable receipt reference and row ID or paper ID. Filing
 paper does not post anything; approval posts every row to the ledger, including
 the return or reimbursement addendum. Changing the amounts invalidates the
 pending-paper status until current paperwork is filed again.
@@ -1147,8 +1141,8 @@ per-row notes, which returns it to draft. The administrator may edit a
 submitted report. **Approve** also requires valid codes on every line and a
 receipt or signed no-receipt statement on every receipt row, then in
 one command posts each unapproved receipt row as a receipt with one expense
-transaction per line (§7) and files its document, and accepts the
-declarations. Adding a row after approval returns the report to draft.
+transaction per line (§7), files its document and settles the signout.
+Adding a row after approval returns the report to draft.
 
 Each receipt row gets its receipt number (`FY27-0042-R3`) the first time it is
 saved, so paper can name it before approval, and approval posts it under that
@@ -1161,8 +1155,7 @@ row approved with a no-receipt statement keeps it on record when the real
 receipt turns up: the receipt takes the next receipt number, with no amounts
 of its own, and supports the same ledger lines.
 Filing it never changes the report's status and never invalidates a confirmed
-settlement: the confirmation compares everything except receipt documents. A
-filed receipt is never added to.
+settlement. A filed receipt is never added to.
 
 A row without a receipt is approved only with a signed **no-receipt
 statement** in the receipt's place. The statement is printed from the report,
@@ -1179,14 +1172,14 @@ offered there to the administrator. When a recipient cannot be reached, the
 administrator adds an "Unaccounted cash" row for the balance and signs its
 statement.
 
-A signout may have one **purchase log**: blank sheets printed from the report
-(`Print purchase log`), each with the code `FY27-0042-log`, on which the
-recipient writes purchases that had no receipt (date, vendor, what, MXN, USD,
-and the vendor's initials) with a total per sheet. All the sheets are filed
-together as one PDF on one receipt row, `Attach purchase log`, whose amount is
-the log's total; the document is named `FY27-0042-log`. A report has at most
-one log row. Sheets that arrive before approval mean scanning the whole log
-again and replacing the row's document. After approval the log's total is
+A signout may have one **purchase log**. `Log purchases with lost receipts`
+opens a log where `Add purchase` adds an entry with a date, vendor, description
+and amounts. `Print purchase log` prints the entries with space for vendor
+initials and the recipient's signature. The log's QR code is `FY27-0042-log`.
+Attach the signed sheets together as one PDF on the log row. An existing
+receipt row can also take the log with `Attach purchase log`. The report
+counts the log total once. If more sheets arrive before approval, scan the
+whole log again and replace the row's document. After approval the log's total is
 final; a sheet found later is documentation only and takes the next receipt
 number with no amounts, like a receipt found after a statement. A scanned log
 sheet is matched to its signout and offered to the administrator on the
@@ -1203,9 +1196,8 @@ unaccepted earlier claims and declaration, which are never modified; the first
 edit stores the draft, after which the earlier workflow cannot post that
 signout's receipts.
 
-Settlement previews require an approved report with no unapproved rows, filed
-signed paperwork, and no other open receipt work. They prefill the declared
-return and reimbursement. The approver may add a note. A note alone does not
+Settlement preparation starts at report review. Required signed settlement
+papers must be current before approval. The approver may add a note. A note alone does not
 write a balancing adjustment: unexplained currency balances still block
 confirmation. Positive remaining USD paired with negative
 MXN can be proposed as an effective USD-to-MXN exchange. This is an inferred
@@ -1217,8 +1209,8 @@ addendum. Both addenda are supplied for printing when both directions occur.
 Only an addendum that gives the recipient additional cash asks for the
 recipient's signature; reimbursement and return addenda are signed by the
 approver. The admin confirms the actual cash handoff; a declaration alone never
-changes the safe. Previews bind amounts, approver notes, report facts, and the
-ledger revision so changed records require another preview.
+changes the safe. A fingerprint binds prepared papers to pending receipt facts
+and the signout balance. Approval rechecks them inside the posting command.
 
 For $100 paid with MXN 100 change, the receipt row is USD +100 / MXN -100 with
 a MXN 1,500 receipt total, establishing 16 MXN/USD. MXN 100 actual cash left
@@ -1228,10 +1220,9 @@ $4 returned peso basis.
 
 A signout becomes closed automatically when every row is approved, required
 signed documents are filed, cash and peso basis are zero with no open basis
-claims, and its settlement confirmation matches the current facts, including
-the report. Filing the signed original voucher alone does not close it. Later
-material corrections invalidate that confirmation and reopen the derived state.
-Existing closeouts retain their hashes when no draft has been stored.
+claims, and a settlement confirmation exists. Filing the signed original
+voucher alone does not close it. The confirmation hash is historical evidence;
+coding-only corrections do not reopen a settled signout.
 
 ## 13. Replay, ordering, and reporting
 
@@ -1289,7 +1280,8 @@ Internal ordering fields are not exported.
 
 `/api/export/transactions.csv` and `/api/export/transactions.xlsx` accept
 `export_type=expenses` (API default for existing links) or `cash_ledger`.
-`fy=2027` selects one fiscal year; without it every year is exported.
+`fy=2027` selects one fiscal year; without it every year is eligible. Optional
+`start` and `end` dates narrow the selection inclusively, as in the document package.
 `since_txn_id` exports only later transactions while valuation and balances
 still replay all history. Downloads are named for the period, type, and UTC
 generation time, such as `FY2027-expenses-20260927T183000Z.xlsx` or
@@ -1297,14 +1289,16 @@ generation time, such as `FY2027-expenses-20260927T183000Z.xlsx` or
 for all years and one per fiscal year; a one-year workbook has that year's
 sheet. Every workbook ends with an `Export` sheet recording the type, fiscal
 year, UTC generation time, highest transaction ID, ledger revision, and any
-`since_txn_id`. Response headers carry the highest transaction ID, ledger
+`since_txn_id` and date limits. Response headers carry the highest transaction ID, ledger
 revision, and warning counts.
 
-The Reports page lists every fiscal year from the first active transaction
-through the current year, plus all years. The current year comes from the
-device's date and is selected first.
+The Reports page combines the bookkeeper table, document package and raw
+downloads. The fiscal year list spans the first active transaction through
+the current year, plus all years. Opening `/reports` without filters selects
+the current fiscal year in the configured time zone. Search, category, class
+and sorting apply to the displayed table only.
 
-The read-only bookkeeper view at `/reports/bookkeeper` and portable package at
+The read-only view at `/reports` (also `/reports/bookkeeper`) and portable package at
 `/api/export/bookkeeper.zip` accept `export_type`, optional fiscal ending year
 `fy`, and inclusive `start`/`end` ISO dates. Both require admin authentication,
 read one database snapshot and reuse the export row selection and valuation.

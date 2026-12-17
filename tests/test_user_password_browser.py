@@ -1,6 +1,6 @@
 """Password settings work without showing saved secrets."""
 from test_user_password import desk
-from test_browser_workflows import expect, answer_confirm
+from browser_helpers import expect, answer_confirm
 
 
 def test_save_user_password_from_settings(desk, browser, serve):

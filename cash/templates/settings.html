@@ -1,31 +1,31 @@
 {% extends "base.html" %}
 {% block title %}Settings{% endblock %}
 {% block main_class %}workspace-main{% endblock %}
-{% block head %}<script src="/static/js/i18n.js?v={{ asset_version }}"></script>{% endblock %}
 {% block body %}
-<header class="page-header"><h1 class="page-title">Settings</h1></header>
+<header class="page-header"><h1 class="page-title" data-i18n>Settings</h1></header>
 
 <output id="settings-status" class="notice" role="status" hidden></output>
 <div class="settings-page">
-  <h2 class="settings-group">General</h2>
+  <nav class="row-actions" aria-label="Settings" data-i18n-aria-label>
+    <a href="#people" data-i18n="People">People</a>
+    <a href="#accounting" data-i18n="Accounting">Accounting</a>
+    <a href="#system" data-i18n="System">System</a>
+  </nav>
+  <h2 id="people" class="settings-group" data-i18n="People">People</h2>
   <div class="settings-grid">
   <section class="settings-card">
-    <header><h2>Employee password</h2></header>
+    <header><h2 data-i18n>Employee password</h2></header>
     <form id="user-password-form" class="inline-create">
-      <label><span>New employee password</span><input type="password" name="password" autocomplete="new-password" maxlength="1024" required></label>
-      <label><span>Confirm employee password</span><input type="password" name="confirmation" autocomplete="new-password" maxlength="1024" required></label>
-      <button class="btn primary">Save employee password</button>
+      <label><span data-i18n>New employee password</span><input type="password" name="password" autocomplete="new-password" maxlength="1024" required></label>
+      <label><span data-i18n>Confirm employee password</span><input type="password" name="confirmation" autocomplete="new-password" maxlength="1024" required></label>
+      <button class="btn primary" data-i18n>Save employee password</button>
     </form>
-    <p class="field-help">Shared password for expense report pages. Takes effect at the next sign-in; people already signed in stay signed in.</p>
+    <p class="field-help" data-i18n>Shared password for expense report pages. Takes effect at the next sign-in; people already signed in stay signed in.</p>
     <output id="user-password-status" class="notice" role="status" hidden></output>
   </section>
 
   <section class="settings-card" id="admin-accounts">
     <header><h2 data-i18n="Administrators">Administrators</h2></header>
-    <div class="language-toggle" role="group" aria-label="Language / Idioma">
-      <button type="button" data-language="en">English</button>
-      <button type="button" data-language="es">Español</button>
-    </div>
     <ol id="admin-list" class="settings-list"></ol>
     <form id="admin-form" class="inline-create">
       <label><span data-i18n="Name">Name</span><input name="name" maxlength="60" required></label>
@@ -39,75 +39,73 @@
 
   </div>
 
-  <h2 class="settings-group">Signout recipients</h2>
   <section class="settings-card" id="signout-recipients">
-    <header><h2>Signout recipients</h2></header>
+    <header><h2 data-i18n>Signout recipients</h2></header>
     <form id="signout-recipient-form" class="inline-create">
-      <label><span>Name</span><input name="name" maxlength="60" required></label>
-      <label><span>Also known as</span><textarea name="aliases" rows="2"></textarea></label>
+      <label><span data-i18n>Name</span><input name="name" maxlength="60" required></label>
+      <label><span data-i18n>Also known as</span><textarea name="aliases" rows="2"></textarea></label>
       <div class="inline-create-actions">
-        <button class="btn primary" id="signout-recipient-save">Add recipient</button>
-        <button class="btn ghost" type="button" id="signout-recipient-cancel" hidden>Cancel</button>
+        <button class="btn primary" id="signout-recipient-save" data-i18n>Add recipient</button>
+        <button class="btn ghost" type="button" id="signout-recipient-cancel" hidden data-i18n>Cancel</button>
       </div>
     </form>
     <output id="signout-recipient-status" class="notice" role="status" hidden></output>
     <ol id="signout-recipient-list" class="settings-list"></ol>
   </section>
 
-  <h2 class="settings-group">Codes</h2>
+  <h2 id="accounting" class="settings-group" data-i18n="Accounting">Accounting</h2>
   <div class="settings-grid">
   <section class="settings-card">
-    <header><h2>Account codes</h2></header>
+    <header><h2 data-i18n>Account codes</h2></header>
     <form id="account-form" class="inline-create">
-      <label><span>Account code</span><input name="account_id" placeholder="EXP_TRAVEL" required></label>
-      <label><span>Name</span><input name="name" placeholder="Travel" required></label>
-      <button class="btn primary">Add account code</button>
+      <label><span data-i18n>Account code</span><input name="account_id" placeholder="EXP_TRAVEL" required></label>
+      <label><span data-i18n>Name</span><input name="name" placeholder="Travel" data-i18n-placeholder required></label>
+      <button class="btn primary" data-i18n>Add account code</button>
     </form>
     <ol id="account-list" class="settings-list"></ol>
   </section>
 
   <section class="settings-card">
-    <header><h2>Class codes</h2></header>
+    <header><h2 data-i18n>Class codes</h2></header>
     <form id="class-form" class="inline-create">
-      <label><span>Class code</span><input name="class_code" placeholder="PROGRAM" required></label>
-      <label><span>Name</span><input name="name" placeholder="Program services" required></label>
-      <button class="btn primary">Add class code</button>
+      <label><span data-i18n>Class code</span><input name="class_code" placeholder="PROGRAM" required></label>
+      <label><span data-i18n>Name</span><input name="name" placeholder="Program services" data-i18n-placeholder required></label>
+      <button class="btn primary" data-i18n>Add class code</button>
     </form>
     <ol id="class-list" class="settings-list"></ol>
   </section>
 
   </div>
 
-  <h2 class="settings-group">Data</h2>
+  <h2 id="system" class="settings-group" data-i18n="System">System</h2>
   <div class="settings-grid">
   <section class="settings-card sync-card" id="sync">
-    <header><h2>Drive backup</h2></header>
+    <header><h2 data-i18n>Drive backup</h2></header>
     <form class="sync-body" id="sync-form">
       <p id="sync-state"></p>
-      <label><span>Access token</span>
+      <label><span data-i18n>Access token</span>
         <input id="sync-token" name="token" autocomplete="off" spellcheck="false"
                maxlength="256"></label>
-      <p class="field-help">The script's <code>CASH_TOKEN</code>. Changing it stops the
-        script until it has the new one.</p>
+      <p class="field-help"><code>CASH_TOKEN</code>: <span data-i18n>Changing it stops the script until it has the new one.</span></p>
       <div class="export-actions">
-        <button class="btn ghost" id="sync-save">Save token</button>
-        <button type="button" class="btn ghost" id="sync-generate">Generate token</button>
-        <button type="button" class="btn ghost" id="sync-copy" hidden>Copy</button>
-        <button type="button" class="btn ghost" id="sync-revoke" hidden>Revoke token</button>
+        <button class="btn ghost" id="sync-save" data-i18n>Save token</button>
+        <button type="button" class="btn ghost" id="sync-generate" data-i18n>Generate token</button>
+        <button type="button" class="btn ghost" id="sync-copy" hidden data-i18n>Copy</button>
+        <button type="button" class="btn ghost" id="sync-revoke" hidden data-i18n>Revoke token</button>
       </div>
     </form>
     <output id="sync-status" class="notice" role="status" hidden></output>
   </section>
 
   <section class="settings-card export-card">
-    <header><h2>Export</h2></header>
+    <header><h2 data-i18n>Export</h2></header>
     <div class="settings-body">
-      <p>All records, without document files. The SQL export can be restored
+      <p data-i18n>All records, without document files. The SQL export can be restored
         here; the database file opens in any SQLite tool.</p>
       <div class="export-actions">
-        <button type="button" class="btn ghost" id="export-database">
+        <button type="button" class="btn ghost" id="export-database" data-i18n>
           Download SQL export</button>
-        <a class="btn ghost" href="/api/sync/database.db">Download database file</a>
+        <a class="btn ghost" href="/api/sync/database.db" data-i18n>Download database file</a>
       </div>
       <output id="export-status" class="notice" role="status" hidden></output>
     </div>
@@ -115,29 +113,29 @@
   </div>
 
   <section class="settings-card danger-card">
-    <header><h2>Replace the database</h2></header>
-    <p class="settings-lead">Restoring an export replaces every record. The current
+    <header><h2 data-i18n>Replace the database</h2></header>
+    <p class="settings-lead" data-i18n>Restoring an export replaces every record. The current
       database is saved to the backups directory first.</p>
     <output id="database-status" class="notice" role="status" hidden></output>
     <form id="validate-database-import" class="settings-body">
-      <h3>Restore from an export</h3>
-      <label><span>Database export</span>
+      <h3 data-i18n>Restore from an export</h3>
+      <label><span data-i18n>Database export</span>
         <input type="file" name="database_export" accept=".sql,text/plain"
                required></label>
-      <button class="btn ghost">Validate export</button>
+      <button class="btn ghost" data-i18n>Validate export</button>
     </form>
     <section id="staged-database-import" class="staged-database" hidden>
-      <h3>This export will replace the current database</h3>
+      <h3 data-i18n>This export will replace the current database</h3>
       <dl id="database-import-summary" class="database-summary"></dl>
-      <p class="notice warning">Stop other work first. The current database is
+      <p class="notice warning" data-i18n>Stop other work first. The current database is
         saved to the backups directory.</p>
       <form id="activate-database-import" class="database-confirmation">
-        <label><span>Type <strong>REPLACE DATABASE</strong></span>
+        <label><span><span data-i18n="Type the following:">Type the following:</span> <strong>REPLACE DATABASE</strong></span>
           <input name="confirmation" autocomplete="off" required></label>
-        <label><span>Administrator password</span>
+        <label><span data-i18n>Administrator password</span>
           <input type="password" name="admin_password"
                  autocomplete="current-password" required></label>
-        <button class="btn danger" disabled>Activate imported database</button>
+        <button class="btn danger" disabled data-i18n>Activate imported database</button>
       </form>
     </section>
   </section>

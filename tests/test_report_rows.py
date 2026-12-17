@@ -22,6 +22,8 @@ def signed_papers(desk, vid):
     if not report_rows.review_started(expense_drafts.load(conn,vid)[0]):
         data(post(f"/{vid}/api/report/submit-calculated"))
     for stage in report_rows.settlement_stages(conn, vid):
+        if stage["status"] == "filed":
+            continue
         data(post(f"/{vid}/api/settlement/prepare/{stage['kind']}", date="2026-09-04"))
         data(
             post(
@@ -64,6 +66,26 @@ def test_staged_settlement_paper_is_hidden_from_inbox(desk):
     assert client.get("/api/nav-counts").get_json()["data"]["inbox"] == 0
     report = data(client.get(f"/{vid}/api/report"))
     assert report["cash_rows"]["stages"][0]["document"]["document_id"] == doc
+
+
+def test_zero_balance_is_not_approval_until_signed_paper_is_available(desk):
+    conn, client, post = desk
+    vid = voucher(desk, usd="20")
+    receipt(desk, vid, mxn=0, usd_paid=500)
+    data(post(f"/{vid}/api/report/submit-calculated"))
+    url = f"/{vid}/api/settlement"
+    cash = data(post(f"{url}/prepare/return", date="2026-09-04"))["cash_rows"]
+    paper = cash["stages"][0]["paper_id"]
+    assert cash["settled_balance"]["balanced"] and not cash["ready"]
+    assert cash["approval"]["requirements"] == [
+        {"cash": "return", "code": "prepared", "reference": paper}]
+    doc = document(conn)
+    assert data(post(f"{url}/file/return", document_id=doc))["cash_rows"]["ready"]
+    conn.execute("UPDATE documents SET state='discarded' WHERE document_id=?", (doc,))
+    stale = data(client.get(f"/{vid}/api/report"))["cash_rows"]
+    assert not stale["ready"] and stale["approval"] == cash["approval"]
+    assert post(f"/{vid}/api/report/approve-calculated").json["error"]["code"] == "paperwork_needed"
+    assert data(post(f"{url}/file/return", document_id=document(conn), paper_id=paper))["cash_rows"]["ready"]
 
 
 @pytest.mark.parametrize("kind,spent", [("return", 500), ("positive", 3000)])
@@ -270,6 +292,22 @@ def test_log_purchases_total_once_prefill_print_and_match_signed_scan(desk):
         ).fetchone()[0]
         == "purchase_log"
     )
+
+
+def test_stale_purchase_log_cannot_recreate_or_sign_a_replacement_row(desk):
+    conn, client, post = desk
+    vid = voucher(desk)
+    url = f"/{vid}/api/purchase-log"
+    first = data(post(url))["cash_rows"]["log"]
+    identity = {"row_id": first["row_id"], "rev": first["rev"]}
+    client.delete(url, json=identity, headers={"X-CSRF": data(client.get("/api/session"))["csrf"]})
+    assert post(url, **identity, items=[]).status_code == 409
+    replacement = data(post(url))["cash_rows"]["log"]
+    assert replacement["rev"] == first["rev"] and replacement["row_id"] != first["row_id"]
+    scan = document(conn)
+    qr_capture.record_match(conn, scan, {"status": "detected", "ids": [f"{vid}-log"]})
+    assert post(url, **identity, attach_matched=scan).status_code == 409
+    assert data(client.get(f"/{vid}/api/report"))["cash_rows"]["log"]["document"] is None
 
 
 def test_signee_can_edit_expenses_but_cannot_generate_cash_rows(desk):

@@ -148,7 +148,7 @@ def create_app(data_root: str | Path, *, admin_accounts_file: str | Path | None 
         return ok({"status": "up"})
 
     from . import (auth, balances, capture, entries, export, ledger, overview,
-               reports, review, settings, signee, sync, vouchers, bookkeeper, report_rows)
+               review, settings, signee, sync, vouchers, bookkeeper, report_rows)
     app.register_blueprint(auth.bp)
     app.register_blueprint(balances.bp)
     app.register_blueprint(capture.bp)
@@ -156,7 +156,6 @@ def create_app(data_root: str | Path, *, admin_accounts_file: str | Path | None 
     app.register_blueprint(export.bp)
     app.register_blueprint(overview.bp)
     app.register_blueprint(ledger.bp)
-    app.register_blueprint(reports.bp)
     app.register_blueprint(bookkeeper.bp)
     app.register_blueprint(review.bp)
     app.register_blueprint(settings.bp)

@@ -141,18 +141,34 @@ def capture_merge():
                "processing": document_jobs.metadata(g.db, document_id)})
 
 
-@bp.get("/api/documents/inbox")
-@admin_required
-def inbox():
+def inbox_destination(document_id, qr):
+    """Open the report for its special papers, otherwise review the actual scan."""
+    target = (qr or {}).get("review_url")
+    if target and target.startswith("/FY"):
+        return target
+    return f"/review?document={document_id}"
+
+
+def available_inbox():
     rows = g.db.execute(
         "SELECT document_id, sha256, size_bytes, page_count, state,"
         " display_name, created_at FROM documents WHERE state='inbox'"
-        " ORDER BY created_at").fetchall()
+        " ORDER BY created_at DESC, document_id DESC").fetchall()
     hidden = prep.staged_document_ids(g.db)
-    return ok({"documents": [dict(r) | {"stream_url": document_url(r["document_id"]),
-                                       "qr": qr_capture.metadata(g.db, r["document_id"]),
-                                       "processing": document_jobs.metadata(g.db, r["document_id"])}
-                             for r in rows if r["document_id"] not in hidden]})
+    return [row for row in rows if row["document_id"] not in hidden]
+
+
+def inbox_item(row):
+    did = row["document_id"]
+    qr = qr_capture.metadata(g.db, did)
+    return dict(row, qr=qr, url=inbox_destination(did, qr),
+                stream_url=document_url(did), processing=document_jobs.metadata(g.db, did))
+
+
+@bp.get("/api/documents/inbox")
+@admin_required
+def inbox():
+    return ok({"documents": [inbox_item(row) for row in available_inbox()]})
 
 
 @bp.get("/api/documents/<document_id>/<filename>.pdf")
@@ -191,14 +207,12 @@ def preview(document_id):
 @bp.post("/api/documents/<document_id>/discard")
 @admin_required
 def discard(document_id):
-    row = g.db.execute(
-        "SELECT state, rel_path FROM documents WHERE document_id = ?",
-        (document_id,)).fetchone()
-    if not row or row["state"] != "inbox":
-        return err("not_in_inbox", "Document not in inbox", 409)
-    g.db.execute("UPDATE documents SET state='discarded' WHERE"
-                 " document_id = ?", (document_id,))
-    g.db.commit()
+    with g.db:
+        g.db.execute("BEGIN IMMEDIATE")
+        if document_id in prep.staged_document_ids(g.db) or not g.db.execute(
+                "UPDATE documents SET state='discarded' WHERE document_id=? AND state='inbox'",
+                (document_id,)).rowcount:
+            return err("not_in_inbox", "Document not in inbox", 409)
     return ok({"document_id": document_id})
 
 

@@ -41,14 +41,7 @@ def _is_incomplete(transaction, voucher_statuses, addendum_statuses,
 
 def _missing_direct_receipt_ids():
     """Coded payments that still need a receipt after their paperwork was filed."""
-    return {row[0] for row in g.db.execute(
-        "SELECT t.txn_id FROM transactions t JOIN vouchers v USING (voucher_id)"
-        " LEFT JOIN addenda a ON a.addendum_id=t.addendum_id"
-        " WHERE v.type='direct_expense' AND v.status='complete'"
-        " AND t.txn_type='expense' AND t.posting_state='active'"
-        " AND (t.addendum_id IS NULL OR a.status='complete')"
-        " AND NOT EXISTS (SELECT 1 FROM transaction_documents td"
-        " WHERE td.txn_id=t.txn_id AND td.role='support')")}
+    return {row["txn_id"] for row in repo.missing_direct_receipts(g.db)}
 
 
 def _pending_count_ids():
@@ -269,6 +262,8 @@ def transaction_detail(txn_id):
                         repo.pending_exchanges(g.db) + repo.pending_withdrawals(g.db)}
         | _pending_count_ids()))
     transaction_data["purpose_locked"] = purpose_locked
+    if transaction["to_account"] == "UNALLOCATED_EXPENSE" and transaction["voucher_id"]:
+        transaction_data["payment_locked"] = prep.voucher_paper_filed(g.db, transaction["voucher_id"])
     transaction_data["voucher_type"] = parent["type"] if parent else None
     transaction_data["voucher_status"] = parent["status"] if parent else None
     if parent and parent["type"] == "direct_expense" \

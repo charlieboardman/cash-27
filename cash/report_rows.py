@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import date
 
 from . import expense_drafts as drafts
-from . import prep, signouts
+from . import prep, repo, signouts
 from .commands import ValidationFailure
 from .money import to_minor, to_text
 from .repo import ConflictError
@@ -27,22 +28,37 @@ def review_started(draft):
     )
 
 
-def require_submission(conn, voucher_id):
-    draft, _ = drafts.load(conn, voucher_id)
+def require_submission(draft):
     if not review_started(draft):
         raise ValidationFailure(
             "report_not_submitted", "Submit the expense report before settling it"
         )
 
 
-def settlement_facts(conn, voucher_id):
-    draft, _ = drafts.load(conn, voucher_id)
+@dataclass(frozen=True)
+class ReportFacts:
+    """A single read of a report. Never reused across a financial mutation."""
+    draft: dict
+    version: int
+    replayed: object
+    state: dict
+
+    @classmethod
+    def read(cls, conn, vid):
+        draft, version = drafts.load(conn, vid)
+        replayed = repo.replay_projected(conn)
+        return cls(draft, version, replayed,
+                   signouts.summary(conn, vid, replayed, draft=(draft, version)))
+
+
+def settlement_facts(conn, voucher_id, *, facts=None):
+    facts = facts or ReportFacts.read(conn, voucher_id)
+    draft, state = facts.draft, facts.state
     pending = [
         r
         for r in draft["rows"]
         if not r["posted"] and r["kind"] in ("expense", "discrepancy")
     ]
-    state = signouts.summary(conn, voucher_id)
     usd = state["usd_cents"] - sum(r["usd"] for r in pending)
     mxn = state["mxn_centavos"] - sum(r["mxn"] for r in pending)
     # An outstanding positive USD/negative MXN pair represents a currency
@@ -80,9 +96,10 @@ def settlement_facts(conn, voucher_id):
     return fingerprint, amounts
 
 
-def settlement_stages(conn, voucher_id):
-    draft, _ = drafts.load(conn, voucher_id)
-    fingerprint, amounts = settlement_facts(conn, voucher_id)
+def settlement_stages(conn, voucher_id, *, facts=None):
+    facts = facts or ReportFacts.read(conn, voucher_id)
+    draft = facts.draft
+    fingerprint, amounts = settlement_facts(conn, voucher_id, facts=facts)
     stages = []
     for kind, (usd, mxn) in amounts.items():
         if not (usd or mxn) and not any(r.get("rounding") == kind and not r["posted"] for r in draft["rows"]):
@@ -97,6 +114,14 @@ def settlement_stages(conn, voucher_id):
             if paper.get("document_id")
             else "prepared"
         )
+        if status == "filed":
+            try:
+                prep._require_inbox_document(conn, paper["document_id"], paper=paper["paper_id"])
+            except ValidationFailure:
+                # The same paper can be scanned again. Never offer the missing
+                # copy as signed evidence, or accept it during approval.
+                status = "prepared"
+                paper = {**paper, "document_id": None}
         stages.append(
             {
                 **paper,
@@ -112,16 +137,17 @@ def settlement_stages(conn, voucher_id):
 def prepare_settlement(conn, voucher_id, kind, *, date, approver_name=""):
     if kind not in ("positive", "return"):
         raise ValidationFailure("bad_kind", "Unknown settlement kind")
-    draft, version = drafts.load(conn, voucher_id)
-    drafts._editable(conn, voucher_id, draft, admin=True)
-    require_submission(conn, voucher_id)
+    facts = ReportFacts.read(conn, voucher_id)
+    draft, version = facts.draft, facts.version
+    drafts._editable(conn, voucher_id, draft, admin=True, state=facts.state)
+    require_submission(draft)
     try:
         from datetime import date as calendar_date
 
         calendar_date.fromisoformat(date)
     except (TypeError, ValueError) as exc:
         raise ValidationFailure("bad_date", "Enter a valid settlement date") from exc
-    fingerprint, amounts = settlement_facts(conn, voucher_id)
+    fingerprint, amounts = settlement_facts(conn, voucher_id, facts=facts)
     if not any(amounts[kind]) and not any(r.get("rounding") == kind and not r["posted"] for r in draft["rows"]):
         raise ValidationFailure("bad_amount", "No settlement required")
     current = draft.get("settlement_papers", {}).get(kind)
@@ -143,20 +169,22 @@ def prepare_settlement(conn, voucher_id, kind, *, date, approver_name=""):
 
 
 def file_settlement(conn, voucher_id, kind, document_id, *, expected_paper_id=None):
-    draft, version = drafts.load(conn, voucher_id)
-    drafts._editable(conn, voucher_id, draft, admin=True)
-    fingerprint, _ = settlement_facts(conn, voucher_id)
+    facts = ReportFacts.read(conn, voucher_id)
+    draft, version = facts.draft, facts.version
+    drafts._editable(conn, voucher_id, draft, admin=True, state=facts.state)
+    fingerprint, _ = settlement_facts(conn, voucher_id, facts=facts)
     paper = draft.get("settlement_papers", {}).get(kind)
     if not paper or paper["fingerprint"] != fingerprint:
         raise ValidationFailure(
             "paperwork_needed", "Generate current settlement paperwork first"
         )
-    if expected_paper_id is not None and (
-        paper["paper_id"] != expected_paper_id
-        or paper.get("document_id") not in (None, document_id)
-    ):
+    if expected_paper_id is not None and paper["paper_id"] != expected_paper_id:
         raise ConflictError("These records changed. Reload the page before trying again.")
-    prep._require_inbox_document(conn, document_id)
+    if paper.get("document_id") not in (None, document_id):
+        current = settlement_stages(conn, voucher_id, facts=facts)
+        if any(s["kind"] == kind and s["status"] == "filed" for s in current):
+            raise ConflictError("These records changed. Reload the page before trying again.")
+    prep._require_inbox_document(conn, document_id, paper=paper["paper_id"])
     doc = conn.execute(
         "SELECT voucher_id FROM documents WHERE document_id=?", (document_id,)
     ).fetchone()
@@ -172,17 +200,17 @@ def file_settlement(conn, voucher_id, kind, document_id, *, expected_paper_id=No
     drafts._store(conn, voucher_id, draft, version)
 
 
-def calculated_settlement(conn, voucher_id, *, date, resolution_note=""):
-    stages = settlement_stages(conn, voucher_id)
+def calculated_settlement(conn, voucher_id, *, date, resolution_note="", facts=None):
+    stages = settlement_stages(conn, voucher_id, facts=facts)
     if any(s["status"] != "filed" for s in stages):
         raise ValidationFailure(
             "paperwork_needed",
             "File current signed settlement paperwork before approval",
         )
-    _, amounts = settlement_facts(conn, voucher_id)
+    amounts = {"return": (0, 0), "positive": (0, 0)}
     papers = {}
     for stage in stages:
-        prep._require_inbox_document(conn, stage["document_id"])
+        amounts[stage["kind"]] = (to_minor(stage["usd"], "USD"), to_minor(stage["mxn"], "MXN"))
         papers[stage["kind"]] = {
             "paper_id": stage["paper_id"],
             "document_id": stage["document_id"],
@@ -249,6 +277,12 @@ def save_log(conn, voucher_id, *, admin, data, document_id=None, deleting=False)
     draft, version = drafts.load(conn, voucher_id)
     drafts._editable(conn, voucher_id, draft, admin=admin)
     row = purchase_log(draft)
+    # A stale editor must not recreate a deleted log or attach a signature
+    # to its replacement, which can have the same revision number.
+    checking_rev = "rev" in data or (row and "items" in data)
+    if (checking_rev and (not row or data.get("rev") != row["rev"])) or (
+            "row_id" in data and (not row or data["row_id"] != row["id"])):
+        raise ConflictError("This purchase log changed on another screen; reload it")
     if deleting:
         if not row:
             raise ValidationFailure("not_found", "Purchase log not found")
@@ -275,10 +309,6 @@ def save_log(conn, voucher_id, *, admin, data, document_id=None, deleting=False)
         raise ValidationFailure("row_approved", "This purchase log is approved")
     fields = {}
     if "items" in data:
-        if not created and data.get("rev") != row["rev"]:
-            raise ConflictError(
-                "This purchase log changed on another screen; reload it"
-            )
         items = clean_purchases(data["items"])
         changed = items != row["purchases"]
         if changed and row["document_id"]:
@@ -293,7 +323,7 @@ def save_log(conn, voucher_id, *, admin, data, document_id=None, deleting=False)
         )
     if document_id:
         fields.update(document_id=document_id, document_kind="log")
-    drafts._apply(conn, voucher_id, row, fields, admin=admin)
+    drafts._apply(conn, voucher_id, draft, row, fields, admin=admin)
     drafts._one_log(draft)
     if not created:
         row["rev"] += 1
@@ -342,24 +372,31 @@ def _settled_balance(balance, stages):
             "implied_exchange": balance["implied_exchange"]}
 
 
-def view(conn, voucher_id, *, document, admin=False):
+def matched_scans(conn, voucher_id):
+    """Available QR suggestions, shared by the report and attachment commands."""
+    reserved = prep.staged_document_ids(conn)
+    return [dict(row) for row in conn.execute(
+        "SELECT d.document_id, d.display_name, d.page_count, q.review_kind, q.detected_id"
+        " FROM documents d JOIN document_qr q USING(document_id)"
+        " WHERE q.voucher_id=? AND q.status='matched' AND d.state='inbox'"
+        " ORDER BY d.created_at, d.document_id", (voucher_id,))
+        if row["document_id"] not in reserved]
+
+
+def view(conn, voucher_id, *, document, admin=False, facts=None, scans=()):
     """Shared read-only row facts; document URLs remain voucher scoped."""
-    draft, _ = drafts.load(conn, voucher_id)
-    stages = settlement_stages(conn, voucher_id)
+    facts = facts or ReportFacts.read(conn, voucher_id)
+    draft = facts.draft
+    by_reference = {scan["detected_id"]: scan["document_id"] for scan in scans}
+
+    def matched(code):
+        return document(by_reference.get(code))
+
+    stages = settlement_stages(conn, voucher_id, facts=facts)
     for stage in stages:
         stage["document"] = document(stage.get("document_id"))
         stage["filename"] = (stage["document"] or {}).get("display_name", "")
-        candidate = None
-        if not stage.get("document_id"):
-            candidate = conn.execute(
-                "SELECT q.document_id FROM document_qr q JOIN documents d USING(document_id)"
-                " WHERE q.detected_id=? AND q.review_kind='settlement' AND q.status='matched'"
-                " AND d.state='inbox' ORDER BY d.created_at DESC LIMIT 1",
-                (stage.get("paper_id"),),
-            ).fetchone()
-        stage["matched_document"] = (
-            document(candidate["document_id"]) if candidate else None
-        )
+        stage["matched_document"] = matched(stage.get("paper_id")) if stage["status"] == "prepared" else None
     vouchers = [
         document(r["document_id"])
         for r in conn.execute(
@@ -368,12 +405,12 @@ def view(conn, voucher_id, *, document, admin=False):
             (voucher_id,),
         )
     ]
-    reimbursed = (signouts.summary(conn, voucher_id).get("closeout") or {}).get(
+    reimbursed = (facts.state.get("closeout") or {}).get(
         "reimbursement_addendum_id"
     )
     advances = []
     for row in conn.execute(
-        "SELECT a.*,t.date,t.usd_cents,t.mxn_centavos FROM addenda a"
+        "SELECT a.*,t.date,t.txn_id,t.same_day_seq,t.usd_cents,t.mxn_centavos FROM addenda a"
         " JOIN transactions t ON t.addendum_id=a.addendum_id"
         " WHERE a.voucher_id=? AND t.posting_state='active' ORDER BY a.seq",
         (voucher_id,),
@@ -381,6 +418,8 @@ def view(conn, voucher_id, *, document, admin=False):
         advances.append(
             {
                 "addendum_id": row["addendum_id"],
+                "txn_id": row["txn_id"],
+                "same_day_seq": row["same_day_seq"],
                 "kind": row["kind"],
                 "status": row["status"],
                 "date": row["date"],
@@ -395,12 +434,6 @@ def view(conn, voucher_id, *, document, admin=False):
     row = purchase_log(draft)
     log = None
     if row:
-        candidate = conn.execute(
-            "SELECT q.document_id FROM document_qr q JOIN documents d USING(document_id)"
-            " WHERE q.voucher_id=? AND q.review_kind='log' AND q.status='matched'"
-            " AND d.state='inbox' ORDER BY d.created_at DESC LIMIT 1",
-            (voucher_id,),
-        ).fetchone()
         log = {
             "row_id": row["id"],
             "items": row["purchases"],
@@ -411,19 +444,8 @@ def view(conn, voucher_id, *, document, admin=False):
             "document": document(row["document_id"]),
             "usd": to_text(row["usd"]),
             "mxn": to_text(row["mxn"]),
-            "matched_document": document(candidate["document_id"])
-            if candidate
-            else None,
+            "matched_document": matched(f"{voucher_id}-log"),
         }
-
-    def matched(code):
-        row = conn.execute(
-            "SELECT q.document_id FROM document_qr q JOIN documents d USING(document_id)"
-            " WHERE q.detected_id=? AND q.status='matched' AND d.state='inbox'"
-            " ORDER BY d.created_at DESC LIMIT 1",
-            (code,),
-        ).fetchone()
-        return document(row["document_id"]) if row else None
 
     for advance in advances:
         advance["matched_document"] = matched(advance["addendum_id"])
@@ -435,9 +457,13 @@ def view(conn, voucher_id, *, document, admin=False):
             "rows": [
                 r for r in draft["rows"] if r["kind"] in ("expense", "discrepancy")
             ],
-        },
+        }, facts.replayed,
     )
     settled = _settled_balance(balance, stages)
+    reviewing = review_started(draft)
+    can_submit = not facts.state["read_only"] and draft["status"] != "submitted"
+    submission = outstanding(conn, facts, stages, advances, False) if can_submit else []
+    approval = outstanding(conn, facts, stages, advances, True) if admin else []
     return {
         "log": log,
         "balance": {
@@ -450,8 +476,86 @@ def view(conn, voucher_id, *, document, admin=False):
         "voucher_candidate": matched(voucher_id),
         "voucher_documents": vouchers,
         "advances": advances,
-        "settlement_review": review_started(draft),
-        "stages": stages if admin and review_started(draft) else [],
-        "ready": all(s["status"] == "filed" for s in stages)
+        "settlement_review": reviewing,
+        "stages": stages if admin and reviewing else [],
+        "submission": {"available": can_submit, "requirements": submission},
+        "approval": {"available": admin and reviewing and not facts.state["read_only"],
+                     "requirements": approval},
+        "ready": admin and reviewing and not facts.state["read_only"]
+        and not approval and all(s["status"] == "filed" for s in stages)
         and (settled["balanced"] or settled["implied_exchange"]),
     }
+
+
+def timeline(activity, rows, cash):
+    """Keys into the report, in ledger order followed by undated working paper."""
+    received = [item for item in activity if item["kind"] in ("signout", "addendum")
+                and (to_minor(item["usd"], "USD") > 0 or to_minor(item["mxn"], "MXN") > 0)]
+    cash["received"] = {k: to_text(sum(to_minor(item[k], k) for item in received))
+                        for k in ("usd", "mxn")}
+    initial = next((a for a in activity if a["kind"] == "signout"), None)
+    cash["initial"] = initial
+    movements = {a["receipt_id"]: a for a in activity if a["receipt_id"]}
+    entries = []
+
+    def add(item, **key):
+        sequence = item.get("same_day_seq")
+        entries.append(((item.get("date") or "9999-99-99",
+                         sequence if sequence is not None else float("inf")), key))
+
+    if initial:
+        add(initial, cash="voucher")
+    for advance in cash["advances"]:
+        add(advance, cash=advance["addendum_id"])
+    for row in rows:
+        if row["kind"] == "expense" and "purchases" not in row:
+            add(movements.get(row["receipt_reference"], row), row_id=row["id"])
+    for stage in cash["stages"]:
+        add({}, cash=stage["kind"])
+    if cash["log"]:
+        add({}, cash="log")
+    for row in rows:
+        if row["kind"] == "discrepancy":
+            add({}, cash=f"lost:{row['id']}")
+    return [key for _, key in sorted(entries, key=lambda entry: entry[0])]
+
+
+def outstanding(conn, facts, stages, advances, admin):
+    """Name the actionable blocker for each entry, at the viewer's permission level."""
+    draft, state = facts.draft, facts.state
+    if state["read_only"] or (not admin and draft["status"] == "submitted"):
+        return []
+    needs = []
+
+    def need(code, reference, **target):
+        needs.append({"code": code, "reference": reference, **target})
+
+    for n, row in enumerate(draft["rows"], 1):
+        if row["status"] == "approved":
+            continue
+        if not admin and row.get("purchases") == [] and not (row["usd"] or row["mxn"]):
+            continue  # submission drops unused logs
+        try:
+            drafts.check_row(conn, state["voucher_id"], row, n, approval=admin, draft=draft)
+        except ValidationFailure as exc:
+            if exc.code == "paperwork_needed" and row.get("rounding"):
+                continue  # the settlement stage below is the actionable item
+            target = ({"cash": "log"} if "purchases" in row else
+                      {"cash": f"lost:{row['id']}"} if row["kind"] == "discrepancy" else
+                      {"row_id": row["id"]})
+            need(exc.code, exc.fields.get("reference", ""), **target)
+    if admin:
+        vid = state["voucher_id"]
+        if not state["has_voucher"]:
+            need("voucher", vid, cash="voucher")
+        for advance in advances:
+            if advance["status"] != "complete" or not advance["document_id"]:
+                need("addendum", advance["addendum_id"], cash=advance["addendum_id"])
+        for row in repo.pending_exchanges(conn):
+            if row["from_account"] == vid:
+                need("exchange", f"Txn-{row['txn_id']}", url=f"/review?item=exchange:{row['txn_id']}")
+        if review_started(draft):
+            for stage in stages:
+                if stage["status"] != "filed":
+                    need(stage["status"], stage.get("paper_id", ""), cash=stage["kind"])
+    return needs

@@ -210,8 +210,8 @@ h3 { font-size: var(--text-m); font-weight: 650; margin: 1.4rem 0 .55rem; }
 
 /* ---- surfaces: cards, panes and panels share one box ---- */
 .card, #detail, .work-pane, .evidence-pane, .review-admin-drawer, .workflow-card,
-.ledger-table-card, .balance-hero, .signouts-panel, .settings-card, .report-period,
-.report-choice, .er-summary > div, .er-table, .er-panel {
+.ledger-table-card, .balance-hero, .signouts-panel, .settings-card,
+.er-summary > div, .er-table, .er-panel {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
 }
@@ -237,7 +237,7 @@ h3 { font-size: var(--text-m); font-weight: 650; margin: 1.4rem 0 .55rem; }
 /* ---- forms ---- */
 /* ---- a label over its input: one definition for every form ---- */
 .review-form label, .workflow-section label, .drawer-section label, .sync-body label,
-.report-choice label, .er-editor label, .er-panel label, .er-bulk label, .row-fields label,
+.er-editor label, .er-panel label, .er-bulk label, .row-fields label,
 .count-tool #count label, .count-tool #correction label {
   display: flex; flex-direction: column; gap: .25rem; margin: 0;
   font-size: var(--text-s); font-weight: 650;
@@ -362,11 +362,6 @@ main.review-main { max-width: none; padding: .85rem 1rem 2rem; }
 .review-filters label { margin: 0; }
 .review-filters input { width: min(25rem, 34vw); max-width: none; }
 .review-filters select { width: 10.5rem; }
-.review-sheet-layout { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr);
-  gap: .7rem; align-items: start; }
-.review-sheet-layout.workspace-open {
-  grid-template-columns: 14.5rem minmax(0, 1fr) clamp(28rem, 34vw, 40rem);
-}
 /* Each tab shows only the columns that carry information for it, and an open
    record's drawer shows the amounts, so the table narrows to identify rows. */
 #worklist:not(.reports-mode) .col-rows,
@@ -384,28 +379,13 @@ main.review-main { max-width: none; padding: .85rem 1rem 2rem; }
 .workspace-open #worklist td .badge-row { flex-wrap: wrap; white-space: normal; }
 .evidence-pane.picking { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-.review-sheet-layout.document-reading {
-  grid-template-columns: clamp(28rem, 34vw, 36rem) minmax(0, 1fr);
-}
-.review-sheet-layout.workspace-open.document-reading {
-  grid-template-columns: clamp(27rem, 31vw, 34rem) minmax(0, 1fr)
-    clamp(28rem, 34vw, 40rem);
-}
-.review-page .document-reading #worklist { min-width: 54rem; table-layout: fixed; }
-.review-page .document-reading #worklist .review-summary-row td {
-  overflow: hidden; text-overflow: ellipsis;
-}
 .work-pane, .evidence-pane { min-width: 0; }
-.evidence-pane { position: sticky; top: 3.8rem; max-height: calc(100vh - 4.7rem);
-  overflow: auto; padding: .65rem; }
+.evidence-pane { padding: .65rem; }
 .work-pane { overflow: hidden; }
 .work-pane .pane-heading { padding: .55rem .7rem; border-bottom: 1px solid var(--line); }
 .pane-heading-actions { display: flex; align-items: center; gap: .4rem; }
-.mobile-pane-button, .mobile-pane-close { display: none; }
 .review-admin-drawer {
-  position: sticky; top: 3.8rem; display: flex; flex-direction: column;
-  min-width: 0; max-height: calc(100vh - 4.7rem); overflow: auto;
-  box-shadow: var(--shadow-l);
+  display: flex; flex-direction: column; min-width: 0; overflow: auto;
 }
 .review-drawer-header {
   position: sticky; top: 0; z-index: 4; display: flex; align-items: flex-start;
@@ -551,17 +531,6 @@ textarea { resize: vertical; font-family: var(--font-sans); font-weight: 450;
 .evidence-drop > strong { font-size: var(--text-xs); }
 .evidence-drop > span { color: var(--muted); font-size: var(--text-xs); }
 
-.document-viewer {
-  border: 1px solid var(--line); border-radius: var(--radius-s); overflow: hidden;
-  margin-top: .75rem; background: var(--panel-2);
-}
-.document-viewer iframe { display: block; width: 100%; height: 13rem; border: 0;
-  background: var(--card); }
-.inline-document-viewer { margin: 0; border: 0; border-top: 1px solid var(--line);
-  border-radius: 0; }
-
-.document-viewer.empty { min-height: 9rem; display: grid; place-items: center; }
-
 .document-entry-form { padding: .55rem; border-bottom: 1px solid var(--line);
   background: var(--card); }
 .document-entry-heading { display: flex; align-items: baseline;
@@ -571,10 +540,6 @@ textarea { resize: vertical; font-family: var(--font-sans); font-weight: 450;
   color: var(--muted); font-size: var(--text-xs); text-overflow: ellipsis;
   white-space: nowrap; }
 .document-entry-form label { margin-top: .45rem; font-size: var(--text-s); }
-.document-entry-form .form-grid.two { grid-template-columns: 1fr; }
-.document-reading .document-entry-form .form-grid.two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .document-entry-form input, .document-entry-form select,
 .document-entry-form textarea { padding: .38rem .45rem; font-size: var(--text-xs); }
 .document-entry-form .derived-movement { margin: .5rem 0 0; padding: .45rem;
@@ -588,8 +553,6 @@ textarea { resize: vertical; font-family: var(--font-sans); font-weight: 450;
 .evidence-list { list-style: none; margin: 0; padding: 0; }
 .evidence-list li { margin-bottom: .35rem; border: 1px solid var(--line);
   border-radius: var(--radius-s); overflow: hidden; }
-.evidence-list li.selected { border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft); }
 
 .delete-inbox-document { flex: 0 0 auto; min-height: var(--tap);
   padding: .4rem .6rem; }
@@ -611,43 +574,12 @@ textarea { resize: vertical; font-family: var(--font-sans); font-weight: 450;
   white-space: nowrap; font: 650 var(--text-xs) var(--font-mono); }
 .evidence-copy span { color: var(--muted); font-size: var(--text-s); }
 
-@media (max-width: 1200px) {
-  .review-sheet-layout, .review-sheet-layout.workspace-open,
-  .review-sheet-layout.document-reading,
-  .review-sheet-layout.workspace-open.document-reading { display: block; }
-  .work-pane { width: 100%; }
-  .mobile-pane-button {
-    display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
-    min-height: var(--tap); padding: .35rem .65rem; border: 1px solid var(--line);
-    border-radius: var(--radius-s); background: var(--card); color: var(--ink-2);
-    font: inherit; font-size: var(--text-xs); font-weight: 700; cursor: pointer;
-  }
-  .mobile-pane-close { display: block; }
-  .evidence-pane {
-    position: fixed; z-index: 70; top: 3.65rem; bottom: .75rem; left: .75rem;
-    width: min(31rem, calc(100vw - 1.5rem)); max-height: none;
-    visibility: hidden; pointer-events: none; transform: translateX(-110%);
-    box-shadow: var(--shadow-l); transition: transform .18s ease, visibility .18s;
-  }
-  .evidence-pane.mobile-open { visibility: visible; pointer-events: auto;
-    transform: translateX(0); }
-  .review-admin-drawer {
-    position: fixed; z-index: 50; top: 3.65rem; right: 0; bottom: 0;
-    width: min(32rem, calc(100vw - 2rem)); max-height: none;
-    border-bottom: 0; border-right: 0;
-  }
-}
-
 @media (max-width: 640px) {
   main.review-main { padding: .65rem; }
-  .review-header { align-items: stretch; flex-direction: column; }
   .review-filters { display: flex; flex-direction: column; align-items: stretch; }
   .review-filters input { width: 100%; }
   .review-filters .text-button { align-self: flex-start; }
   .review-tabs { overflow-x: auto; }
-  .evidence-pane, .review-admin-drawer {
-    inset: 0; width: 100%; max-height: none; border: 0; border-radius: 0;
-  }
   .review-drawer-header { padding: .65rem .75rem; }
   .review-drawer-identity h2 { font-size: var(--text-l); }
   .review-drawer-close { font-size: 0; }
@@ -689,9 +621,7 @@ textarea { resize: vertical; font-family: var(--font-sans); font-weight: 450;
   .fact-grid, .form-grid.two { grid-template-columns: 1fr; }
   .row-actions { flex-wrap: wrap; }
   .row-actions .form-status { width: 100%; }
-  .document-reading .document-viewer iframe { height: 70vh; }
 
-  .document-reading .document-entry-form .form-grid.two { grid-template-columns: 1fr; }
 }
 
 /* ---- preparation workspace ---- */
@@ -1125,20 +1055,6 @@ main.balances-main { max-width: 1200px; }
   align-items: end; gap: .6rem; }
 .database-confirmation input { width: 100%; }
 
-/* ---- reports ---- */
-
-.report-builder { display: grid; grid-template-columns: .72fr 1fr;
-  gap: .8rem; margin-bottom: .8rem; }
-.report-period, .report-choice { padding: 1rem; }
-.report-period label { margin: 0; }
-.report-period label span { display: block; font-size: var(--text-xs); font-weight: 700;
-  text-transform: uppercase; letter-spacing: .06em; margin-bottom: .25rem; }
-.report-period p { font-size: var(--text-xs); color: var(--muted); margin: .75rem 0 0; }
-.report-choice h2 { font-size: var(--text-m); margin: 0; }
-.report-choice > p { color: var(--muted); font-size: var(--text-xs); }
-.report-choice label { margin-bottom: .55rem; }
-.report-choice .btn { margin-top: .2rem; }
-.report-choice #report-status { margin: .8rem 0 0; }
 .empty-state.compact { color: var(--muted); font-size: var(--text-s); margin: 0;
   padding: .9rem 1rem; text-align: center; }
 
@@ -1155,11 +1071,10 @@ main.balances-main { max-width: 1200px; }
   .nav-utility { flex: 0 0 auto; margin-left: .4rem; padding-left: .4rem;
     border-left: 1px solid var(--line); }
   .nav-utility a { white-space: nowrap; font-size: var(--text-s); }
-  .settings-grid, .report-builder { grid-template-columns: 1fr; }
+  .settings-grid { grid-template-columns: 1fr; }
   .database-summary { grid-template-columns: 1fr 1fr; }
   .database-confirmation { grid-template-columns: 1fr; }
   .inline-create { grid-template-columns: 1fr; }
-  .reports-header { align-items: stretch; }
 }
 
 /* ---- row fields (row-fields.js): expense reports and direct expenses ---- */
@@ -1262,8 +1177,7 @@ main.balances-main { max-width: 1200px; }
 .capture-inbox > li .evidence-copy { flex: 1 1 calc(100% - 3rem); }
 .capture-inbox .evidence-copy strong { white-space: normal; overflow-wrap: anywhere; }
 .capture-inbox > li .btn { margin-left: 0; flex: 1 1 auto; white-space: normal; text-align: center; }
-.report-period label + label, .report-period p + label { margin-top: 1rem; }
-.report-period select { width: 100%; }
+@media print { .language-toggle { display: none; } }
 
 /* ---- capture on a phone ---- */
 .capture-inbox .evidence-copy strong { font: 650 var(--text-s)/1.35 var(--font-sans); }

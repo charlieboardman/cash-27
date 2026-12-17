@@ -1,5 +1,5 @@
 """Responsive application shell and global transaction search."""
-from test_browser_workflows import expect
+from browser_helpers import expect
 
 
 def test_desktop_rail_mobile_workflow_bar_and_global_search(browser, web):
@@ -10,11 +10,12 @@ def test_desktop_rail_mobile_workflow_bar_and_global_search(browser, web):
     assert page.locator('body').evaluate('e => getComputedStyle(e).paddingLeft') == '220px'
     expect(page.locator('.mobile-nav')).to_be_hidden()
 
+    page.get_by_role('button', name='Español', exact=True).click()
     page.locator('.nav-search').click()
     expect(page.locator('#global-search-dialog')).to_be_visible()
     page.locator('#global-search-input').fill('SAFE')
     expect(page.locator('.global-search-result')).to_have_count(1)
-    expect(page.locator('.global-search-result')).to_contain_text('Txn-1')
+    expect(page.locator('.global-search-result')).to_contain_text('Txn-1 · Efectivo inicial')
     page.locator('.global-search-result').click()
     expect(page.locator('#transaction-drawer')).to_be_visible()
     assert 'txn=1' in page.url

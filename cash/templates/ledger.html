@@ -1,62 +1,60 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block head %}
-<link rel="stylesheet" href="/static/css/review-layout.css?v={{ asset_version }}">
 <link rel="stylesheet" href="/static/css/ledger.css?v={{ asset_version }}">
-<script src="/static/js/i18n.js?v={{ asset_version }}"></script>
 {% endblock %}
 {% block title %}Ledger{% endblock %}
 {% block main_class %}ledger-main{% endblock %}
 {% block body %}
 <header class="page-header ledger-header">
-  <h1 class="page-title">Ledger</h1>
+  <h1 class="page-title" data-i18n>Ledger</h1>
   <button class="btn ghost" type="button" id="jump-to-end" data-i18n="Jump to end">Jump to end</button>
-  <a class="btn ghost" href="/reports">{{ icon('chart') }}Exports and reports</a>
+  <a class="btn ghost" href="/reports">{{ icon('chart') }}<span data-i18n>Exports and reports</span></a>
 </header>
 
 <section id="starting-balance-callout" class="starting-balance-callout" hidden>
-  <div><h2>No starting cash yet</h2>
-    <p>Enter the cash on hand when this ledger begins.</p></div>
-  <a class="btn primary" href="/setup">{{ icon('wallet') }}Set starting cash</a>
+  <div><h2 data-i18n>No starting cash yet</h2>
+    <p data-i18n>Enter the cash on hand when this ledger begins.</p></div>
+  <a class="btn primary" href="/setup">{{ icon('wallet') }}<span data-i18n>Set starting cash</span></a>
 </section>
 
 <section class="ledger-table-card">
   <div class="ledger-view-bar">
-    <div class="ledger-views" role="group" aria-label="Ledger views">
-      <button class="btn ghost ledger-view" type="button" data-view="active" aria-pressed="true" aria-controls="txns">Active</button>
-      <button class="btn ghost ledger-view" type="button" data-view="attention" aria-pressed="false" aria-controls="txns">Needs attention</button>
-      <button class="btn ghost ledger-view" type="button" data-view="all" aria-pressed="false" aria-controls="txns">All history</button>
-      <button class="btn ghost ledger-view" type="button" data-view="voided" aria-pressed="false" aria-controls="txns">Voided/replaced</button>
+    <div class="ledger-views" role="group" aria-label="Ledger views" data-i18n-aria-label>
+      <button class="btn ghost ledger-view" type="button" data-view="active" aria-pressed="true" aria-controls="txns" data-i18n>Active</button>
+      <button class="btn ghost ledger-view" type="button" data-view="attention" aria-pressed="false" aria-controls="txns" data-i18n>Needs attention</button>
+      <button class="btn ghost ledger-view" type="button" data-view="all" aria-pressed="false" aria-controls="txns" data-i18n>All history</button>
+      <button class="btn ghost ledger-view" type="button" data-view="voided" aria-pressed="false" aria-controls="txns" data-i18n>Voided/replaced</button>
     </div>
-    <label class="ledger-search"><span>Search</span><input id="ledger-search" type="search" name="q" autocomplete="off"></label>
+    <label class="ledger-search"><span data-i18n>Search</span><input id="ledger-search" type="search" name="q" autocomplete="off"></label>
   </div>
   <form id="filters" class="ledger-filters" role="search">
-    <label><span>Fiscal year</span><select name="fy"><option value="">All years</option></select></label>
-    <label><span>Voucher</span><input name="voucher" placeholder="FY27-0001"></label>
-    <label><span>Account</span><select name="account"><option value="">All accounts</option></select></label>
-    <label><span>Type</span><select name="type"><option value="">All types</option>
-      <option value="expense">Expense</option><option value="signout">Signout</option>
-      <option value="addendum">Addendum</option><option value="exchange">Currency exchange</option>
-      <option value="bank_withdrawal">Bank withdrawal</option><option value="opening">Starting cash</option>
-      <option value="donation">Donation</option><option value="adjustment">Adjustment</option>
+    <label><span data-i18n>Fiscal year</span><select name="fy"><option value="" data-i18n>All years</option></select></label>
+    <label><span data-i18n>Voucher</span><input name="voucher" placeholder="FY27-0001"></label>
+    <label><span data-i18n>Account</span><select name="account"><option value="" data-i18n>All accounts</option></select></label>
+    <label><span data-i18n>Type</span><select name="type"><option value="" data-i18n>All types</option>
+      <option value="expense" data-i18n>Expense</option><option value="signout" data-i18n>Signout</option>
+      <option value="addendum" data-i18n>Addendum</option><option value="exchange" data-i18n>Currency exchange</option>
+      <option value="bank_withdrawal" data-i18n>Bank withdrawal</option><option value="opening" data-i18n>Starting cash</option>
+      <option value="donation" data-i18n>Donation</option><option value="adjustment" data-i18n>Adjustment</option>
     </select></label>
-    <label><span>Class</span><select name="class"><option value="">All classes</option></select></label>
-    <button class="btn ghost" type="button" id="clear-filters">{{ icon('x') }}Clear</button>
+    <label><span data-i18n>Class</span><select name="class"><option value="" data-i18n>All classes</option></select></label>
+    <button class="btn ghost" type="button" id="clear-filters">{{ icon('x') }}<span data-i18n>Clear</span></button>
   </form>
 
   <div id="ledger-start" class="ledger-sentinel" aria-hidden="true"></div>
   <div class="table-scroll">
     <table id="txns">
       <thead><tr>
-        <th>ID</th><th>Date</th><th>Type</th><th data-i18n="Vendor">Vendor</th><th>From → To</th>
+        <th>ID</th><th data-i18n>Date</th><th data-i18n>Type</th><th data-i18n="Vendor">Vendor</th><th data-i18n>From → To</th>
         <th class="num">USD</th><th class="num">MXN</th>
-        <th class="num">Calculated USD</th><th>Voucher</th><th>Status</th>
+        <th class="num" data-i18n>Calculated USD</th><th data-i18n>Voucher</th><th data-i18n>Status</th>
       </tr></thead>
       <tbody></tbody>
     </table>
   </div>
   <div id="ledger-empty" class="empty-state" hidden>
-    <strong>No matching transactions</strong><span>Change or clear the filters.</span>
+    <strong data-i18n>No matching transactions</strong><span data-i18n>Change or clear the filters.</span>
   </div>
   <div id="ledger-end" class="ledger-sentinel" aria-hidden="true"></div>
   <footer class="ledger-pagination">
@@ -70,7 +68,7 @@
        role="dialog" aria-modal="true" aria-labelledby="drawer-title">
   <header><div>
     <h2 id="drawer-title">Transaction</h2></div>
-    <button type="button" class="btn ghost" id="close-drawer">{{ icon('x') }}Close</button></header>
+    <button type="button" class="btn ghost" id="close-drawer">{{ icon('x') }}<span data-i18n>Close</span></button></header>
   <div id="drawer-body"></div>
 </aside>
 

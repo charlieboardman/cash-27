@@ -25,6 +25,7 @@ def upgrade_checkout(tmp_path: Path):
     config.mkdir()
     fake_bin.mkdir()
     shutil.copy2(PROJECT_ROOT / "upgrade.sh", checkout / "upgrade.sh")
+    shutil.copy2(PROJECT_ROOT / "deploy/runtime.sh", checkout / "deploy/runtime.sh")
     shutil.copy2(
         PROJECT_ROOT / "deploy" / "upgrade-installed.sh",
         deploy / "upgrade-installed.sh",

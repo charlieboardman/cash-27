@@ -16,10 +16,12 @@
       group.hidden = !matches;
       if (matches) { count++; lines += group.rows.length; }
     });
-    summary.textContent = `${count} of ${groups.length} records · ${lines} allocation lines`;
+    summary.textContent = cashI18n.t('{count} of {total} records · {lines} allocation lines',
+      { count, total: groups.length, lines });
     document.getElementById('bk-empty').hidden = count > 0;
   }
   search.addEventListener('input', filter);
+  document.addEventListener('language-change', filter);
   category.addEventListener('change', filter);
   classFilter.addEventListener('change', filter);
   document.getElementById('bk-reset').addEventListener('click', () => {

@@ -13,220 +13,12 @@ from pypdf import PdfReader, PdfWriter
 
 
 
-playwright = pytest.importorskip("playwright.sync_api")
-expect = playwright.expect
-
-
-def answer_confirm(page, accept=True):
-    """Answer the app's own confirmation dialog (it replaced window.confirm)."""
-    dialog = page.locator("dialog.confirm-dialog")
-    expect(dialog).to_be_visible()
-    dialog.locator(f'button[value="{"ok" if accept else "cancel"}"]').click()
-    expect(dialog).to_have_count(0)
-
-
-def prepare(post, kind="direct_expense", recipient="Vendor"):
-    amounts = ({"usd": "20", "mxn": "150"}
-               if kind == "direct_expense" else {"usd": "50", "mxn": "100"})
-    return post("/api/vouchers/prepare", type=kind, date="2026-09-02",
-                recipient=recipient, purpose="Supplies", **amounts)
-
-
-def upload(page, button, name):
-    writer = PdfWriter()
-    writer.add_blank_page(width=612, height=792)
-    writer.add_metadata({"/Title": name})
-    buffer = io.BytesIO()
-    writer.write(buffer)
-    slot = button.removeprefix("Upload ") if button.startswith("Upload ") else None
-    with page.expect_file_chooser() as chooser:
-        if slot:
-            # A document slot in an open record: Attach menu, then Upload.
-            menu = page.locator(f'[data-attach-menu$="{slot}"]').first
-            menu.locator(".attach-toggle").click()
-            menu.locator(".slot-upload").click()
-        else:
-            if button == "Upload" and page.locator("#browse-evidence").count():
-                if not page.locator("#browse-evidence").is_visible():
-                    opener = page.locator("#drawer-documents" if page.locator(
-                        "#drawer-documents").is_visible() else "#open-documents")
-                    opener.click()
-            page.get_by_role("button", name=button, exact=True).click()
-    chooser.value.set_files({"name": name, "mimeType": "application/pdf",
-                             "buffer": buffer.getvalue()})
-
-
-def open_documents(page):
-    """Open the compact-layout document layer; desktop already shows it."""
-    for selector in ("#drawer-documents", "#open-documents"):
-        button = page.locator(selector)
-        if button.count() and button.is_visible():
-            button.click()
-            return
-
-
-def choose_from_inbox(page, slot=""):
-    """Attach menu, then From inbox: the rail opens to pick a document."""
-    if page.locator("#close-documents").is_visible():
-        page.locator("#close-documents").click()
-    menu = page.locator(f'[data-attach-menu$="{slot}"]' if slot else "[data-attach-menu]").first
-    menu.locator(".attach-toggle").click()
-    menu.locator(".slot-choose").click()
-
-
-def signed_signout(page, post, **kwargs):
-    """A signout whose signed voucher is already filed, as when the cash was handed over."""
-    voucher = prepare(post, kind="signout", **kwargs)
-    writer = PdfWriter()
-    writer.add_blank_page(612, 792)
-    buffer = io.BytesIO()
-    writer.write(buffer)
-    captured = page.request.post("/api/documents/capture-merge", multipart={
-        "files": {"name": "voucher.pdf", "mimeType": "application/pdf",
-                  "buffer": buffer.getvalue()}}).json()["data"]
-    post(f"/api/review/signout/{voucher['voucher_id']}/attach-voucher", expected_version=1,
-         document_id=captured["document_id"])
-    return voucher
-
-
-def closed_signout(page, post, **kwargs):
-    """A signed signout whose cash all came back and whose signed return
-    addendum is filed, so nothing is outstanding."""
-    vid = signed_signout(page, post, **kwargs)["voucher_id"]
-    post(f"/{vid}/api/rows", kind="cash_return", usd="50", mxn="100")
-    approved = post(f"/{vid}/api/report/approve", date="2026-09-03", confirmed=True,
-                    return_usd="50", return_mxn="100")
-    [addendum] = [row["addendum_id"] for row in approved["paperwork"]["addenda"]]
-    writer = PdfWriter()
-    writer.add_blank_page(612, 792)
-    buffer = io.BytesIO()
-    writer.write(buffer)
-    captured = page.request.post("/api/documents/capture-merge", multipart={
-        "files": {"name": "return.pdf", "mimeType": "application/pdf",
-                  "buffer": buffer.getvalue()}}).json()["data"]
-    post(f"/api/review/addendum/{addendum}/complete", expected_version=1,
-         document_id=captured["document_id"])
-    return vid
-
-
-def recipient(page, vid):
-    """Sign in as the signout's recipient with the shared password."""
-    page.context.clear_cookies()
-    page.context.set_extra_http_headers({})
-    page.goto(f"/{vid}")
-    page.wait_for_url(lambda url: "/user-login?next=" in url)
-    page.locator('input[name="password"]').fill("test")
-    page.locator('#user-login-form button[type="submit"]').click()
-    page.wait_for_url(f"**/{vid}")
-    expect(page.locator("#er-save-state")).not_to_be_empty()
-
-
-def administrator(page):
-    """Sign back in as the administrator for API setup and admin pages."""
-    csrf = page.context.request.post("/api/login", data={"password": "test"}).json()["data"]["csrf"]
-    page.context.set_extra_http_headers({"X-CSRF": csrf})
-
-
-def close_row(page):
-    if page.locator("#er-tray").is_visible():
-        page.locator("#er-tray-done").click()
-
-
-def add_row(page, usd="", mxn="", purpose="Supplies", receipt=True, language="en",
-            date="2026-09-03"):
-    close_row(page)
-    page.locator("#er-add").click()
-    if page.locator("[data-row-type]").count():
-        page.locator("[data-row-type]").select_option("expense")
-    editor = page.locator("#er-tray .er-editor")
-    expect(editor).to_be_visible()
-    if receipt:
-        attach_receipt(page, "receipt.pdf", language=language)
-        expect(editor.locator(".er-receipt-thumb")).to_be_visible()
-    editor.locator('[name="date"]').fill(date)
-    editor.locator('[name="usd"]').fill(usd)
-    editor.locator('[name="mxn"]').fill(mxn)
-    editor.locator('[name="purpose"]').fill(purpose)
-    return editor
-
-
-def attach_receipt(page, *names, language="en", button="Add receipt"):
-    """Stage every page in the receipt dialog, then attach them as one PDF."""
-    es = language == "es"
-    labels = {"Add receipt": "Agregar recibo", "Replace": "Reemplazar",
-              "Attach signed statement": "Adjuntar declaración firmada",
-              "Attach purchase log": "Adjuntar registro de compras"}
-    page.locator("#er-tray .er-editor").get_by_role(
-        "button", name=labels[button] if es else button, exact=True).click()
-    dialog = page.locator("#er-attach")
-    expect(dialog).to_be_visible()
-    for name in names:
-        upload(page, "Elegir archivos" if es else "Choose files", name)
-    expect(dialog.locator(".receipt-page-grid li")).to_have_count(len(names))
-    dialog.get_by_role("button", name="Adjuntar" if es else "Attach", exact=True).click()
-    expect(dialog).to_be_hidden()
-
-
-def saved(page, language="en"):
-    expect(page.locator("#er-save-state")).to_have_text(
-        "Todos los cambios guardados" if language == "es" else "All changes saved")
-
-
-def code_row(editor, class_code="7.5", account="1000"):
-    editor.locator('[name="class_code"]').select_option(class_code)
-    editor.locator('[name="expense_account"]').select_option(account)
-
-
-def declare_cash(page, usd="", mxn="", group="Cash remaining to return", language="en"):
-    """Cash is now calculated; check the derived row instead of entering it."""
-    close_row(page)
-    key = "positive" if group.startswith("Personal") else "return"
-    row = page.locator(f'[data-cash-row="{key}"]')
-    expect(row).to_be_visible()
-    saved(page, language)
-
-
-def declare_left(page, language="en"):
-    close_row(page)
-    saved(page, language)
-
-
-def file_cash_papers(page, vid=None):
-    """Perform the signed-paper step before the report can be approved."""
-    vid = vid or page.url.rsplit('/', 1)[-1]
-    writer=PdfWriter();writer.add_blank_page(612,792)
-    buffer=io.BytesIO();writer.write(buffer)
-    current=page.request.get(f"/{vid}/api/report").json()["data"]
-    if not current["cash_rows"]["settlement_review"]:
-        response=page.request.post(f"/{vid}/api/report/submit-calculated",data={"submission_id":str(uuid.uuid4())})
-        assert response.ok,response.text()
-        current=response.json()["data"]
-    for stage in current["cash_rows"]["stages"]:
-        if stage["status"]=="filed":continue
-        response=page.request.post(f"/{vid}/api/settlement/prepare/{stage['kind']}",data={})
-        assert response.ok,response.text()
-        response=page.request.post(f"/{vid}/api/settlement/file/{stage['kind']}",multipart={"files":{"name":"signed.pdf","mimeType":"application/pdf","buffer":buffer.getvalue()}})
-        assert response.ok,response.text()
-
-
-def approve(page, **amounts):
-    close_row(page)
-    file_cash_papers(page)
-    page.reload()
-    page.locator("#er-approve").click()
-    form=page.locator("#er-approval-form")
-    expect(form).to_be_visible()
-    expect(form.locator("label").filter(has_text="Approver notes")).to_have_count(1)
-    for name in ("resolution_note","date"):
-        if name in amounts:form.locator(f'[name="{name}"]').fill(amounts[name])
-    page.locator("#er-approve-confirm").click()
-    expect(page.locator("#er-approve")).to_be_hidden()
-
-
-def submit_report(page):
-    close_row(page)
-    page.locator("#er-submit").click()
-    expect(page.locator("#er-submit")).to_be_hidden()
+from browser_helpers import (async_web, expect,
+    answer_confirm, prepare, upload, open_documents,
+    choose_from_inbox, signed_signout, closed_signout, recipient,
+    administrator, close_row, add_row, attach_receipt,
+    saved, code_row, declare_cash, declare_left,
+    file_cash_papers, approve, submit_report)
 
 
 @pytest.mark.parametrize("width", [1440, 390])
@@ -239,7 +31,7 @@ def test_recipient_language_toggle_and_login_preference(web, width):
     expect(page.locator("#er-guide-title")).to_have_text("How to complete this report")
     expect(page.locator("#er-rows-heading")).to_have_text("Receipts and purchases")
     expect(page.locator("#er-empty")).to_have_text("No receipts or purchases yet.")
-    expect(page.locator("#er-add")).to_have_text("Add a receipt or purchase")
+    expect(page.locator("#er-add")).to_have_text("Add purchase")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     editor = add_row(page, mxn="1200", purpose="Supplies")
     saved(page)
@@ -250,7 +42,7 @@ def test_recipient_language_toggle_and_login_preference(web, width):
     expect(editor.locator('[name="purpose"]')).to_have_value("Supplies")
     expect(page.locator("#er-guide-title")).to_have_text("Cómo completar este reporte")
     expect(page.locator("#er-rows-heading")).to_have_text("Recibos y compras")
-    expect(page.locator("#er-add")).to_have_text("Agregar recibo o compra")
+    expect(page.locator("#er-add")).to_have_text("Agregar compra")
     expect(page.locator("#er-submit")).to_have_text("Enviar reporte")
     submit_report(page)
     expect(page.locator("#er-guide")).to_be_hidden()
@@ -418,7 +210,7 @@ def test_addendum_save_destination_and_print_from_ledger(web, width):
     vid = voucher["voucher_id"]
     page.set_viewport_size({"width": width, "height": 1000})
     page.goto(f"/{vid}")
-    page.locator("#er-add").click()
+    page.locator("#er-cash-actions").click()
     page.locator("[data-row-type]").select_option("positive")
     form = page.locator("[data-new-addendum]")
     expect(form).to_be_visible()
@@ -529,7 +321,8 @@ def test_direct_expense_payment_and_refund_addenda_from_ledger(web, language):
     popup.value.pdf(path=str(pdf), prefer_css_page_size=True)
     assert len(PdfReader(pdf).pages) == 1
     popup.value.close()
-    expect(drawer.locator("#drawer-title")).to_have_text(f"Transaction #{payment['txn_ids'][0]}")
+    title = "Transaction" if language == "en" else "Transacción"
+    expect(drawer.locator("#drawer-title")).to_have_text(f"{title} #{payment['txn_ids'][0]}")
 
     drawer.get_by_role("button", name=add_label, exact=True).click()
     form = drawer.locator("[data-new-direct-addendum]")
@@ -546,7 +339,7 @@ def test_direct_expense_payment_and_refund_addenda_from_ledger(web, language):
         form.get_by_role("button", name=save_label, exact=True).click()
     assert response.value.ok, response.value.text()
     refund = response.value.json()["data"]
-    expect(drawer.locator("#drawer-title")).to_have_text(f"Transaction #{refund['txn_ids'][0]}")
+    expect(drawer.locator("#drawer-title")).to_have_text(f"{title} #{refund['txn_ids'][0]}")
     expect(drawer.locator('#history-edit-form [name="usd"]')).to_have_value("-2.00")
     assert page.evaluate("[...cashI18n.missing]") == []
 
@@ -617,9 +410,7 @@ def test_review_delete_receipt_handles_failure_and_preserves_coding(web):
     expect(page.locator("#inbox-count")).to_have_text("1")
     open_documents(page)
     page.locator(".evidence-card").click()
-    # Opening the document and the earlier removal each finish by rebuilding
-    # the record; typing before that lands in the form about to be replaced.
-    page.wait_for_load_state("networkidle")
+    expect(page.locator("#document-preview")).to_be_visible()
     if page.locator("#close-documents").is_visible():
         page.locator("#close-documents").click()
     page.locator('#direct-expense-form [name="project"]').fill("Keep receipt coding")
@@ -702,7 +493,7 @@ def test_account_and_class_fzf_search_and_tab_completion(web):
     expect(class_code).to_have_value("4.3")
 
     # The split detail drawer keeps the searchable picker inside the modal.
-    page.get_by_role("button", name="Split receipt", exact=True).click()
+    page.get_by_role("button", name="Split payment", exact=True).click()
     split_class = page.locator('.split-workspace .sfw-detail [name="class_code"]')
     split_class.select_option("")
     split_class.focus()
@@ -726,6 +517,7 @@ def test_code_picker_opens_only_the_custom_menu_on_touch(web, browser):
         expect(class_code).to_have_count(1)
         assert class_code.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
         field = phone.locator('label:has(select[name="class_code"])')
+        field.scroll_into_view_if_needed()
         box = field.bounding_box()
         phone.touchscreen.tap(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         expect(phone.get_by_role("combobox", name="Search Class code", exact=True)).to_be_visible()
@@ -749,7 +541,7 @@ def test_exchange_review_requires_receipt_from_document_queue(web):
     expect(page.locator("#inbox-count")).to_have_text("1")
     page.goto(f"/transactions/{txn_id}")
     page.wait_for_url(f"**/review?item=exchange:{txn_id}")
-    save = page.get_by_role("button", name="Save & review next", exact=True)
+    save = page.get_by_role("button", name="Complete & next", exact=True)
     save.click()
     expect(page.locator(".form-status")).to_have_text(
         "Attach the exchange receipt before saving.")
@@ -787,7 +579,7 @@ def test_expense_coding_saves_before_paperwork_and_survives_reload(web):
     expect(account).to_have_value("1000")
     expect(class_code).to_have_value("")
     class_code.select_option("7.5")
-    page.get_by_role("button", name="Split receipt", exact=True).click()
+    page.get_by_role("button", name="Split payment", exact=True).click()
     workspace = page.locator(".split-workspace")
     expect(workspace).to_be_visible()
     expect(workspace.locator(".sfw-card")).to_have_count(2)
@@ -817,7 +609,7 @@ def test_expense_coding_saves_before_paperwork_and_survives_reload(web):
     # Finishing without a voucher still stores the latest edits and leaves the
     # expense queued. The signed voucher is what removes it from the queue.
     page.locator('#direct-expense-form [name="purpose"]').fill("Saved before the voucher")
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#direct-expense-form .form-status")).to_contain_text("Progress saved")
     expect(page.locator("#direct-expense-form .form-status")).to_contain_text("signed voucher")
     expect(page.locator("#review-drawer")).to_be_visible()
@@ -834,7 +626,7 @@ def test_expense_coding_saves_before_paperwork_and_survives_reload(web):
     expect(page.locator(".doc-row.filled")).to_be_visible()
     expect(page.get_by_label("Also file as a receipt", exact=True)).to_be_checked()
     assert_no_drawer_overflow(page)
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#review-drawer")).to_be_hidden()
     rows = page.request.get("/api/ledger").json()["data"]["transactions"]
     expense = next(row for row in rows if row["txn_type"] == "expense"
@@ -852,7 +644,7 @@ def test_completed_expense_ledger_requires_class(web):
     page.locator('#direct-expense-form [name="class_code"]').select_option("7.5")
     upload(page, "Upload voucher", "signed-voucher.pdf")
     expect(page.locator(".doc-row.filled")).to_be_visible()
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#review-drawer")).to_be_hidden()
     rows = page.request.get("/api/ledger").json()["data"]["transactions"]
     expense = next(row for row in rows if row["txn_type"] == "expense"
@@ -901,7 +693,7 @@ def test_drawer_receipt_choice_and_receipts_keep_coding_and_layout(web, width):
     page.locator(".staged-receipt .unstage-receipt").click()
     expect(page.locator(".staged-receipt")).to_have_count(0)
     expect(choice).to_be_checked()
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#review-drawer")).to_be_hidden()
     rows = page.request.get("/api/ledger").json()["data"]["transactions"]
     expense = next(row for row in rows if row["txn_type"] == "expense"
@@ -962,7 +754,7 @@ def test_voucher_and_several_receipts_complete_as_one_payment(web):
     upload(page, "Upload voucher", "signed-voucher.pdf")
     expect(page.locator('.doc-row.filled[data-document-slot="primary"]')).to_be_visible()
     page.get_by_label("Also file as a receipt", exact=True).check()
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#review-drawer")).to_be_hidden()
     rows = page.request.get("/api/ledger").json()["data"]["transactions"]
     expenses = [row for row in rows if row["txn_type"] == "expense"
@@ -1002,17 +794,17 @@ def test_open_attach_menu_survives_a_background_refresh(web):
     options = page.locator('[data-attach-menu="voucher"] .attach-options')
     toggle.click()
     expect(options).to_be_visible()
-    # Mark the open menu so the refresh that rebuilds the record is observable.
+    # A scanner update should leave the editor and its open menu intact.
     page.evaluate("document.querySelector('.attach-options').dataset.marked = 'yes'")
     writer = PdfWriter()
     writer.add_blank_page(612, 792)
     buffer = io.BytesIO()
     writer.write(buffer)
-    # A new inbox document makes the two-second background poll re-render the record.
     page.request.post("/api/documents/capture-merge", multipart={
         "files": {"name": "later.pdf", "mimeType": "application/pdf",
                   "buffer": buffer.getvalue()}})
-    expect(page.locator(".attach-options[data-marked]")).to_have_count(0)
+    expect(page.locator("#inbox-count")).to_have_text("1", timeout=8000)
+    expect(page.locator(".attach-options[data-marked]")).to_have_count(1)
     expect(options).to_be_visible()
     expect(toggle).to_have_attribute("aria-expanded", "true")
 
@@ -1156,20 +948,22 @@ def test_document_view_confirms_qr_attachment_without_search(web, kind, language
                                 exact=True)).to_be_visible()
         expect(page.get_by_role('button', name='Next page' if language == 'en' else 'Página siguiente',
                                 exact=True)).to_be_visible()
-        expect(page.locator('#document-preview')).to_contain_text('Suggested transaction:')
+        expect(page.locator('#document-preview')).to_contain_text(
+            'Suggested transaction:' if language == 'en' else 'Transacción sugerida:')
         # The match card stays above the document it will be attached to.
         match_box = page.locator('.document-match').bounding_box()
         viewer_box = page.locator('.page-viewer').bounding_box()
         assert match_box['y'] + match_box['height'] <= viewer_box['y'] + 1
-        expect(button).to_have_text(f'Attach to {code}')
+        expect(button).to_have_text(f'Attach to {code}' if language == 'en' else f'Adjuntar a {code}')
         as_receipt = kind == 'direct_expense' and language == 'es'
         choice = page.locator('#suggested-voucher-as-receipt')
         if kind == 'direct_expense':
             expect(choice).not_to_be_checked()
             if as_receipt:
                 choice.check()
-                # Inbox refreshes must preserve the choice for this document.
-                page.evaluate('renderEvidenceList()')
+                # Reopening the preview must preserve this document's choice.
+                page.locator('#back-to-documents').click()
+                page.locator('.evidence-card').click()
                 expect(choice).to_be_checked()
             button_box = button.bounding_box()
             choice_box = choice.locator('..').bounding_box()
@@ -1194,7 +988,8 @@ def test_document_view_confirms_qr_attachment_without_search(web, kind, language
             assert conn.execute('SELECT count(*) FROM transaction_documents').fetchone()[0] == 0
             page.unroute(endpoint)
         button.click()
-        expect(page.locator('#review-message')).to_have_text('Attachment confirmed')
+        expect(page.locator('#review-message')).to_have_text(
+            'Attachment confirmed' if language == 'en' else 'Documento adjuntado')
         assert conn.execute('SELECT count(*) FROM transaction_documents WHERE document_id=?',
                             (captured['document_id'],)).fetchone()[0] == (2 if as_receipt else 1)
         expect(page.locator('#confirm-suggested-attachment')).to_have_count(0)
@@ -1205,8 +1000,9 @@ def test_document_view_confirms_qr_attachment_without_search(web, kind, language
             expect(page.locator('#detail .doc-row.filled')).to_have_count(1)
             expect(page.locator('#review-drawer')).not_to_contain_text('Needs voucher')
             assert conn.execute('SELECT status FROM vouchers WHERE voucher_id=?', (vid,)).fetchone()[0] == 'pending'
-            page.get_by_role('button', name='Save progress', exact=True).click()
-            expect(page.locator('#direct-expense-form .form-status')).to_contain_text('Progress saved')
+            page.get_by_role('button', name='Save progress' if language == 'en' else 'Guardar avance', exact=True).click()
+            expect(page.locator('#direct-expense-form .form-status')).to_contain_text(
+                'Progress saved' if language == 'en' else 'Avance guardado')
             page.reload()
             expect(page.locator('#detail .doc-row.filled')).to_have_count(1)
             code_row(page.locator('#direct-expense-form'))
@@ -1215,8 +1011,9 @@ def test_document_view_confirms_qr_attachment_without_search(web, kind, language
                 expect(page.locator('#use-voucher-as-receipt')).to_be_disabled()
             else:
                 page.locator('#use-voucher-as-receipt').check()
-            page.get_by_role('button', name='Save & review next', exact=True).click()
-            expect(page.locator('#review-message')).to_have_text(f'{vid} completed.')
+            page.get_by_role('button', name='Complete & next' if language == 'en' else 'Completar y continuar', exact=True).click()
+            expect(page.locator('#review-message')).to_have_text(
+                f'{vid} completed.' if language == 'en' else f'{vid} completado.')
             assert conn.execute('SELECT count(*) FROM transaction_documents WHERE document_id=?',
                                 (captured['document_id'],)).fetchone()[0] == 2
     finally:
@@ -1297,7 +1094,7 @@ def test_every_safe_count_is_saved_and_its_signed_sheet_filed(web):
     expect(page.locator("#review-drawer")).to_contain_text("matched the records")
     upload(page, "Upload count sheet", "signed-count.pdf")
     expect(page.locator('.doc-row.filled[data-document-slot="primary"]')).to_be_visible()
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#review-drawer")).to_be_hidden()
     detail = page.request.get(f"/api/ledger/{count_id}").json()["data"]
     assert [d["reference"] for d in detail["documents"]] == [f"Txn-{count_id}"]
@@ -1312,7 +1109,7 @@ def test_expense_report_requires_purpose_and_recovers_lost_save_response(web):
     saved(page)
     close_row(page)
     page.locator("#er-submit").click()
-    expect(page.locator("#er-message")).to_have_text("Row 1: describe what it was for")
+    expect(page.locator("#er-message")).to_have_text("R1: describe what it was for")
     lost = []
     def lose_response(route):
         if route.request.method != "PATCH" or lost:
@@ -1323,8 +1120,7 @@ def test_expense_report_requires_purpose_and_recovers_lost_save_response(web):
     page.locator(".er-row[data-row] .er-row-open").click()
     editor.locator('[name="purpose"]').fill("School supplies")
     expect(page.locator("#er-retry")).to_be_visible()
-    # The next save finds the row moved on by the lost one, takes the current
-    # report, and saves without asking for a reload.
+    # The next save replays the unanswered request, then saves the newer text.
     editor.locator('[name="purpose"]').fill("School supplies, pencils")
     saved(page)
     row = page.request.get(f"/{vid}/api/report").json()["data"]["rows"][0]
@@ -1372,20 +1168,14 @@ def test_receipt_pages_can_be_added_replaced_and_removed(web, width):
             break
         page.wait_for_timeout(100)
     assert row()["document"] is None
-    # Deleting a row hides it at once, restores on Undo, and commits after the wait.
+    # Cancelling keeps the editor; confirming waits for the server.
     editor.get_by_role("button", name="Delete row", exact=True).click()
-    expect(page.locator(".er-row[data-row]")).to_have_count(0)
-    expect(page.locator(".undo-toast")).to_contain_text("Row deleted")
-    page.locator(".undo-toast").get_by_role("button", name="Undo").click()
+    answer_confirm(page, accept=False)
     expect(page.locator(".er-row[data-row]")).to_have_count(1)
     assert len(view_rows()) == 1
-    page.locator(".er-row[data-row] .er-row-open").click()
-    page.locator(".er-editor").get_by_role("button", name="Delete row", exact=True).click()
+    editor.get_by_role("button", name="Delete row", exact=True).click()
+    answer_confirm(page)
     expect(page.locator(".er-row[data-row]")).to_have_count(0)
-    for _ in range(40):
-        if not view_rows():
-            break
-        page.wait_for_timeout(100)
     assert view_rows() == []
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
@@ -1427,7 +1217,7 @@ def test_existing_withdrawal_receipt_from_capture_and_document_search(web, width
     page.screenshot(path=str(artifacts / f"document-inbox-{width}.png"), full_page=True)
 
     page.goto("/capture")
-    page.get_by_role("link", name="Attach to transaction…", exact=True).first.click()
+    page.locator("#inbox li").filter(has_text="atm-receipt.pdf").get_by_role("link").click()
     expect(page.locator(".document-preview-title > strong")).to_have_text("atm-receipt.pdf")
     page.get_by_role("button", name="Attach to an existing transaction…", exact=True).click()
     search = page.get_by_label("Find an existing transaction", exact=True)
@@ -1443,7 +1233,7 @@ def test_existing_withdrawal_receipt_from_capture_and_document_search(web, width
     # Attaching stages the document; nothing is filed until the record is saved.
     assert page.request.get(f"/api/ledger/{txn_id}").json()["data"]["documents"] == []
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#review-drawer")).to_be_hidden()
     detail = page.request.get(f"/api/ledger/{txn_id}").json()["data"]
     assert detail["transaction"]["incomplete"] is False
@@ -1480,14 +1270,6 @@ def test_document_create_actions_and_unsaved_entry_guard(web):
     assert page.request.get("/api/review/worklist").json()["data"]["items"] == []
 
 
-@pytest.fixture
-def async_web(monkeypatch, request):
-    # The browser's real HTTP server queues captures; tests drive a real worker
-    # with only the expensive model replaced by a deterministic result.
-    monkeypatch.setenv('CASH_QR_ENABLED', '1')
-    return request.getfixturevalue('web')
-
-
 @pytest.mark.parametrize('width', [1440, 390])
 def test_capture_processing_updates_name_and_match_without_reload(async_web, monkeypatch, width):
     from cash.document_worker import process_next
@@ -1510,13 +1292,11 @@ def test_capture_processing_updates_name_and_match_without_reload(async_web, mon
     expect(page.locator('#inbox .processing-spinner')).to_have_count(0)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     page.screenshot(path=str(artifacts / f'capture-ready-{width}.png'), full_page=True)
-    page.get_by_role('link', name='Preview', exact=True).click()
-    expect(page.get_by_role('link', name='Back to Capture')).to_be_visible()
-    expect(page.locator('#document-viewer .page-viewer-image')).to_be_visible()
+    page.get_by_role('link', name='Review ' + vid, exact=True).click()
+    expect(page.locator('#document-preview .page-viewer-image')).to_be_visible()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
-    page.get_by_role('link', name='Back to Capture').click()
-    expect(page.get_by_role('heading', name='Document inbox')).to_be_visible()
-    expect(page.get_by_role('link', name='Preview', exact=True)).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role('link', name='Review ' + vid, exact=True)).to_be_visible()
 
 
 def test_review_processing_keeps_unsaved_coding_and_updates_preview(async_web, monkeypatch):
@@ -1530,7 +1310,7 @@ def test_review_processing_keeps_unsaved_coding_and_updates_preview(async_web, m
     form.locator('[name="class_code"]').select_option('7.5')
     upload(page, 'Upload voucher', 'camera-photo.pdf')
     expect(page.locator('#detail .document-processing')).to_be_visible()
-    expect(page.get_by_role('button', name='Save & review next', exact=True)).to_be_disabled()
+    expect(page.get_by_role('button', name='Complete & next', exact=True)).to_be_disabled()
     project = form.locator('[name="project"]')
     project.fill('Keep my unfinished coding')
     project.focus()
@@ -1544,7 +1324,7 @@ def test_review_processing_keeps_unsaved_coding_and_updates_preview(async_web, m
     expect(project).to_be_focused()
     expect(form.locator('[name="expense_account"]')).to_have_value('1000')
     expect(form.locator('[name="class_code"]')).to_have_value('7.5')
-    expect(page.get_by_role('button', name='Save & review next', exact=True)).to_be_enabled()
+    expect(page.get_by_role('button', name='Complete & next', exact=True)).to_be_enabled()
     # A scanner upload arriving while Review is open also appears automatically.
     writer = PdfWriter()
     writer.add_blank_page(200, 200)
@@ -1625,7 +1405,7 @@ def test_balances_keep_closed_signouts_collapsed_and_newest_first(
     page.reload()
     open_row = page.locator(f'#signout-list .signout-link[href="/{open_id}"]')
     expect(open_row).to_be_visible()
-    expect(open_row.locator('.status-pill')).to_have_text('Open')
+    expect(open_row.locator('.status-pill')).to_have_text('Abierto' if language == 'es' else 'Open')
     expect(panel).to_have_js_property('open', False)
     expect(page.locator('#closed-signouts-count')).to_have_text('2')
 
@@ -1841,9 +1621,9 @@ def test_review_split_workspace_saves_draft_without_receipt(web):
     page.goto(f"/review?item=direct_expense:{vid}")
     expect(page.locator(".split-workspace")).to_have_count(0)
     expect(page.locator('#direct-expense-form [name="class_code"]')).to_have_count(1)
-    page.locator('#direct-expense-form [name="usd"]').fill("16")
-    page.locator('#direct-expense-form [name="mxn"]').fill("120")
-    page.get_by_role("button", name="Split receipt", exact=True).click()
+    expect(page.locator('#direct-expense-form [name="usd"]')).not_to_be_editable()
+    expect(page.locator('#direct-expense-form [name="mxn"]')).not_to_be_editable()
+    page.get_by_role("button", name="Split payment", exact=True).click()
     workspace = page.locator(".split-workspace")
     expect(workspace.locator(".sfw-no-receipt")).to_be_visible()
     workspace.locator('.sfw-detail [name="usd"]').fill("6")
@@ -1852,18 +1632,18 @@ def test_review_split_workspace_saves_draft_without_receipt(web):
     workspace.locator('.sfw-detail [name="expense_account"]').select_option("1000")
     workspace.get_by_role("button", name="Apply codes to all splits").click()
     workspace.locator('[data-sfw-select="1"]').click()
-    workspace.locator('.sfw-detail [name="usd"]').fill("10")
-    workspace.locator('.sfw-detail [name="mxn"]').fill("80")
+    workspace.locator('.sfw-detail [name="usd"]').fill("14")
+    workspace.locator('.sfw-detail [name="mxn"]').fill("110")
     workspace.get_by_role("button", name="Done").click()
     expect(page.locator(".rf-split-summary strong")).to_have_text("Split into 2 parts")
-    page.get_by_role("button", name="Save & review next", exact=True).click()
+    page.get_by_role("button", name="Complete & next", exact=True).click()
     expect(page.locator("#direct-expense-form .form-status")).to_contain_text("Progress saved")
     expect(page.locator("#review-drawer")).to_be_visible()
     expect(page.locator(".review-summary-row .badge")).to_have_text(["Needs voucher"])
     page.reload()
     page.get_by_role("button", name="Edit split", exact=True).click()
-    expect(workspace.locator('.sfw-totals [name="usd"]')).to_have_value("16.00")
-    expect(workspace.locator('.sfw-totals [name="mxn"]')).to_have_value("120.00")
+    expect(workspace.locator('.sfw-totals [name="usd"]')).to_have_value("20.00")
+    expect(workspace.locator('.sfw-totals [name="mxn"]')).to_have_value("150.00")
     expect(workspace.locator('.sfw-detail [name="usd"]')).to_have_value("6.00")
     workspace.get_by_role("button", name="Cancel", exact=True).click()
 
@@ -2048,7 +1828,7 @@ def test_settings_groups_and_the_database_replace_warning(web):
     page, post, _ = web
     page.goto("/settings")
     expect(page.locator("h2.settings-group")).to_have_text(
-        ["General", "Signout recipients", "Codes", "Data"])
+        ["People", "Accounting", "System"])
     # Drive backup and export are ordinary cards; replacing the database is set apart.
     expect(page.locator(".settings-card.danger-card h2")).to_have_text("Replace the database")
     expect(page.locator("#staged-database-import")).to_be_hidden()
@@ -2094,12 +1874,25 @@ def test_administrator_tools_are_available_in_spanish(web):
     page.locator('#er-corrections').click()
     expect(page.locator('#er-corrections-form')).to_contain_text('¿Qué hay que corregir?')
     page.locator('#er-corrections-cancel').click()
-    page.locator('#er-add').click()
+    page.locator('#er-cash-actions').click()
     expect(page.locator('[data-row-type]')).to_contain_text('Agregar efectivo')
     page.locator('[data-row-type]').select_option('return')
     expect(page.locator('[data-new-addendum]')).to_contain_text('Guardar e imprimir anexo')
     page.locator('#er-tray-done').click()
     file_cash_papers(page);page.reload()
+    expect(page.locator('#er-approve')).to_be_disabled()
+    page.locator('#er-tasks').get_by_role('button', name='R1: Faltan códigos').click()
+    page.locator('.er-editor [name="class_code"]').focus()
+    page.keyboard.press("Enter")
+    search = page.get_by_role("combobox", name="Buscar: Código de clase", exact=True)
+    search.fill("zzz")
+    expect(page.locator(".code-picker-status")).to_have_text("No hay códigos que coincidan")
+    search.fill("Infant")
+    expect(page.locator(".code-picker-status")).to_contain_text("1 coincidencia")
+    page.keyboard.press("Escape")
+    code_row(page.locator('.er-editor'))
+    saved(page, 'es')
+    close_row(page)
     page.locator('#er-approve').click()
     expect(page.locator('#er-approval-form')).to_contain_text('Fecha de cierre')
     assert page.evaluate('[...cashI18n.missing]')==[]
@@ -2173,14 +1966,19 @@ def test_split_known_payment_total(web):
     origin = page.context.request.get('/api/nav-counts').url.split('/api/')[0]
     page.goto(f"{origin}/review?item=direct_expense:{voucher['voucher_id']}")
     expect(page.locator('#direct-expense-form [name="usd"]')).to_have_value('1440.00')
+    page.get_by_role('link', name='Correct payment').click()
+    form = page.locator('#history-edit-form')
+    form.locator('[name="usd"]').fill('1500')
+    form.locator('[name="reason"]').fill('Correct payment entry')
+    form.get_by_role("button", name="Save changes").click()
+    expect(page.locator('#history-edit-form [name="usd"]')).to_have_value('1500.00')
+    page.goto(f"{origin}/review?item=direct_expense:{voucher['voucher_id']}")
     upload(page, 'Upload voucher', 'voucher.pdf')
     page.locator('#use-voucher-as-receipt').check()
-    page.locator('#direct-expense-form [name="usd"]').fill('1500')
     page.get_by_role('button', name='Save progress', exact=True).click()
     expect(page.locator('#direct-expense-form .form-status')).to_contain_text('Progress saved')
-    # Even a cleared form must not lose the known amount when opening allocations.
-    page.locator('#direct-expense-form [name="usd"]').fill('')
-    page.get_by_role('button', name='Split receipt', exact=True).click()
+    expect(page.locator('#direct-expense-form [name="usd"]')).not_to_be_editable()
+    page.get_by_role('button', name='Split payment', exact=True).click()
     total = page.locator('.sfw-totals [name="usd"]')
     expect(total).to_have_value('1500.00')
     expect(total).to_have_attribute('readonly', '')

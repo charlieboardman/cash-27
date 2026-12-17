@@ -24,14 +24,13 @@ function selectPoolRate(selected) {
 }
 const esc = cashEsc;
 const money = cashMoney;
-const api = cashApi;
-const showMessage = (text, tone) => cashNotice(els.message, text, tone);
+const { t } = cashI18n;
 
-function figures(balance, { compact = false } = {}) {
+function figures(balance) {
   return `<div class="balance-figures-row">
     <span><small>USD</small><strong>${money(balance.usd)}</strong></span>
     <span><small>MXN</small><strong>${money(balance.mxn)}</strong></span>
-    ${Number(balance.mxn) ? `<span class="basis"><small>USD value</small>
+    ${Number(balance.mxn) ? `<span class="basis"><small>${t("USD value")}</small>
       <strong>${money(balance.basis_usd)}</strong></span>` : ""}
   </div>`;
 }
@@ -49,13 +48,13 @@ function render(data) {
       <span class="signout-cash">
         <b>USD ${money(s.balance.usd)}</b>
         ${Number(s.balance.mxn) ? `<b>MXN ${money(s.balance.mxn)}</b>` : ""}
-        ${Number(s.balance.mxn) ? `<span class="signout-basis">USD value
+        ${Number(s.balance.mxn) ? `<span class="signout-basis">${t("USD value")}
           <b>${money(s.balance.basis_usd)}</b></span>` : ""}
       </span>
-      ${s.open ? `<span class="status-pill warning">Open</span>` : ""}
+      ${s.open ? `<span class="status-pill warning">${t("Open")}</span>` : ""}
     </a>
     ${s.open && s.reasons.length
-      ? `<p class="signout-reasons">${s.reasons.map(reason => esc(cashLabels.reason(reason))).join(" · ")}</p>` : ""}
+      ? `<p class="signout-reasons">${s.reasons.map(reason => esc(t(cashLabels.reason(reason)))).join(" · ")}</p>` : ""}
   </li>`;
   const emptyLabel = closed.length ? "No open signouts" : "No signouts yet.";
   els.signoutList.innerHTML = open.length
@@ -66,25 +65,26 @@ function render(data) {
   els.closedSignoutList.innerHTML = closed.map(row).join("");
   els.closedSignoutsCount.textContent = closed.length;
   els.closedSignouts.hidden = !closed.length;
-  els.signoutsSummary.textContent =
-    `${data.totals.open_count} open · ${data.signouts.length} total`;
-
   const totals = data.totals;
-  els.safeTotals.textContent =
-    `Safe plus signouts: USD ${money(totals.tracked_usd)} · ` +
-    `MXN ${money(totals.tracked_mxn)}. ` +
-    `${totals.open_count} open signout${totals.open_count === 1 ? "" : "s"} ` +
-    `worth USD ${money(totals.open_signout_value_usd)}.`;
+  els.signoutsSummary.textContent = t("{count} open · {total} total",
+    { count: totals.open_count, total: data.signouts.length });
+  els.safeTotals.textContent = t("Safe plus signouts: USD {usd} · MXN {mxn}.",
+    { usd: money(totals.tracked_usd), mxn: money(totals.tracked_mxn) }) + " " +
+    t(totals.open_count === 1 ? "1 open signout worth USD {value}." : "{count} open signouts worth USD {value}.",
+      { count: totals.open_count, value: money(totals.open_signout_value_usd) });
 }
 
+let balances;
 async function load() {
-  render(await api("/api/balances"));
+  balances = await cashApi("/api/balances");
+  render(balances);
 }
+document.addEventListener("language-change", () => { if (balances) render(balances); });
 
 function clearComparison() {
   lastComparison = null;
   selectPoolRate(false);
-  els.delta.textContent = "Compare again after changing the count.";
+  els.delta.textContent = t("Compare again after changing the count.");
   els.correction.hidden = true;
 }
 
@@ -93,7 +93,7 @@ els.count.addEventListener("submit", async event => {
   event.preventDefault();
   const form = new FormData(event.target);
   try {
-    const result = await api("/api/balances/safe-count", { method: "POST",
+    const result = await cashApi("/api/balances/safe-count", { method: "POST",
       body: { usd: form.get("usd"), mxn: form.get("mxn") } });
     lastComparison = result;
     selectPoolRate(false);
@@ -107,15 +107,16 @@ els.count.addEventListener("submit", async event => {
     if (Number(result.delta.usd)) parts.push(`USD ${money(result.delta.usd)}`);
     if (Number(result.delta.mxn)) parts.push(`MXN ${money(result.delta.mxn)}`);
     els.delta.innerHTML = parts.length
-      ? `<strong>Difference</strong> · ${parts.join(" · ")}`
-      : "<strong>The count matches.</strong>";
+      ? `<strong data-i18n>Difference</strong> · ${parts.join(" · ")}`
+      : "<strong data-i18n>The count matches.</strong>";
+    cashI18n.apply(els.delta);
     // Every count is saved, matched or not, so its signed sheet is on file.
     els.correction.hidden = false;
     els.correction.elements.reason.required = parts.length > 0;
     const rateNeeded = Number(result.delta.mxn) > 0;
     document.getElementById("correction-rate").hidden = !rateNeeded;
     els.correction.elements.rate.required = rateNeeded;
-  } catch (error) { els.delta.textContent = error.message; }
+  } catch (error) { els.delta.textContent = cashI18n.error(error); }
 });
 
 document.getElementById("use-pool-rate").addEventListener("click", () => {
@@ -139,14 +140,14 @@ els.correction.addEventListener("submit", async event => {
   if (Number(lastComparison.delta.mxn) > 0 && !usePoolRate) {
     rate = Number.parseFloat(fields.get("rate") || "");
     if (!Number.isFinite(rate) || rate <= 0) {
-      els.delta.textContent = "Enter a positive MXN per USD rate.";
+      els.delta.textContent = t("Enter a positive MXN per USD rate.");
       return;
     }
   }
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
-    els.delta.textContent = "Saving…";
+    els.delta.textContent = t("Saving…");
     const body = {
       date: cashToday(), reason,
       expected_ledger_revision: lastComparison.ledger_revision,
@@ -171,7 +172,7 @@ els.correction.addEventListener("submit", async event => {
     </div>`;
     await load();
   } catch (error) {
-    els.delta.textContent = error.message;
+    els.delta.textContent = cashI18n.error(error);
   } finally {
     if (button) button.disabled = false;
   }
